@@ -682,6 +682,8 @@ export default defineSchema({
 		/** Done reading: the items not seen are being marked as no longer up. */
 		sweeping: v.boolean(),
 		startedAt: v.number(),
+		/** Which chain is copying it (auctionMirror.ts CHAINS); unset is 0. */
+		slot: v.optional(v.number()),
 	}).index("by_house", ["region", "houseId"]),
 
 	/** The items up for sale in one page of a run (auctionRuns), up to MARKET_PAGE. */
@@ -690,8 +692,9 @@ export default defineSchema({
 		itemIds: v.array(v.number()),
 	}).index("by_run", ["runId"]),
 
-	/** One row: until when the mirror's chain of steps holds the right to call Forever AH. */
+	/** One row per chain of the mirror (`slot`, unset is 0): until when it holds the right to call Forever AH. */
 	auctionMirror: defineTable({
+		slot: v.optional(v.number()),
 		leaseUntil: v.number(),
 		/** Forever AH failures in a row; the chain waits RETRY_MS after each, and stops after MAX_FAILURES. */
 		failures: v.optional(v.number()),
