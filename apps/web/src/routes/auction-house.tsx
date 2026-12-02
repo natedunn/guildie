@@ -13,15 +13,14 @@ import { REGIONS, type Region } from "@convex/shared/wow";
 import { convexQuery } from "@convex-dev/react-query";
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useConvex } from "convex/react";
-import { ConvexError } from "convex/values";
+import { useMutation } from "convex/react";
+import { useEffect } from "react";
 import { FilterMenu } from "@/components/filter-menu";
 import { ItemHover, ItemIcon, QUALITY_COLORS } from "@/components/item";
 import { Money } from "@/components/money";
 import { Page, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
-import { useAuctionPrices } from "@/lib/auctions";
 import { ago } from "@/lib/format";
 import { useSearchText } from "@/lib/search-text";
 
@@ -79,36 +78,20 @@ function AuctionHousePage() {
 	const sort = search.sort ?? "listings";
 	const page = search.page ?? 1;
 
-	const convex = useConvex();
-	const browse = useQuery({
-		queryKey: ["auctions.browse", region, house.id, search.q ?? "", sort, page],
-		queryFn: () =>
-			convex.action(api.auctions.browse, {
-				region,
-				houseId: house.id,
-				q: search.q,
-				sort,
-				offset: (page - 1) * PAGE,
-			}),
-		staleTime: 5 * 60_000,
+	// Guildie's own copy of the house (convex/auctionMirror.ts): no waiting on Forever AH.
+	const market = useQuery({
+		...convexQuery(api.auctions.market, { region, houseId: house.id, q: search.q, sort, offset: (page - 1) * PAGE }),
 		placeholderData: keepPreviousData,
-		retry: false,
 	});
-	const rows = browse.data?.rows ?? [];
-	const prices = useAuctionPrices(
-		region,
-		[house.id],
-		rows.map((r) => r.itemId),
-	);
-	const priceOf = new Map((prices.data?.prices ?? []).map((p) => [p.itemId, p]));
-	const itemOf = new Map((prices.data?.items ?? []).map((i) => [i.itemId, i]));
-	const total = browse.data?.total ?? 0;
-	const error =
-		browse.error instanceof ConvexError
-			? String(browse.error.data)
-			: browse.error
-				? "Prices didn't load. Try again in a minute."
-				: prices.error;
+	const rows = market.data?.rows ?? [];
+	const total = market.data?.total;
+	const ready = market.data?.ready;
+	// A house none of Guildie's guilds trade at isn't copied until someone looks at it.
+	const wantHouse = useMutation(api.auctions.wantHouse);
+	const notCopied = ready === false && !market.isPlaceholderData;
+	useEffect(() => {
+		if (notCopied) void wantHouse({ region, houseId: house.id }).catch(() => {});
+	}, [notCopied, region, house.id, wantHouse]);
 
 	return (
 		<>
@@ -160,36 +143,35 @@ function AuctionHousePage() {
 				<p className="text-xs text-muted-foreground">
 					{houseName(kind)} auction house, {ruleset}
 					{region !== "us" ? ` (${region.toUpperCase()})` : ""}: {houseCities(kind)}.
-					{browse.data?.asOf ? ` Prices as of ${ago(browse.data.asOf)}.` : ""}
+					{market.data?.asOf ? ` Prices as of ${ago(market.data.asOf)}.` : ""}
 				</p>
 
-				{error ? <p className="text-[0.8125rem] text-destructive">{error}</p> : null}
-
-				{browse.isPending ? (
+				{market.isPending ? (
 					<p className="text-[0.8125rem] text-muted-foreground">Loading prices…</p>
-				) : rows.length === 0 && !error ? (
+				) : !ready ? (
+					<p className="text-[0.8125rem] text-muted-foreground">
+						Guildie is copying this auction house from Forever AH. Prices show up here in a few minutes.
+					</p>
+				) : rows.length === 0 ? (
 					<p className="text-[0.8125rem] text-muted-foreground">
 						{search.q ? `Nothing called "${search.q}" is up for sale here.` : "Nothing is up for sale here."}
 					</p>
-				) : rows.length ? (
-					<ul className="surface-card card-clip" aria-busy={browse.isFetching}>
-						{rows.map((r) => {
-							const item = itemOf.get(r.itemId);
-							const price = priceOf.get(r.itemId);
-							const quality = item?.quality ?? r.quality ?? "COMMON";
-							const name = item?.name ?? r.name;
+				) : (
+					<ul className="surface-card card-clip" aria-busy={market.isPlaceholderData}>
+						{rows.map((price) => {
+							const { itemId, name, quality, icon } = price;
 							return (
-								<li key={r.itemId} className="border-b border-border last:border-b-0">
+								<li key={itemId} className="border-b border-border last:border-b-0">
 									<ItemHover
-										item={{ itemId: r.itemId, name, quality, icon: item?.icon }}
+										item={{ itemId, name, quality, icon }}
 										className="flex items-center gap-2.5 px-3 py-1.5 text-[0.8125rem] transition-colors hover:bg-(--row-hover)"
 									>
-										<ItemIcon icon={item?.icon} quality={quality} size={28} />
+										<ItemIcon icon={icon} quality={quality} size={28} />
 										<span className="min-w-0 flex-1">
 											<span className="block truncate" style={{ color: QUALITY_COLORS[quality] }}>
 												{name}
 											</span>
-											{price?.listed ? (
+											{price.listed ? (
 												<span className="block truncate text-xs text-muted-foreground">
 													<span className="num">{(price.quantity ?? 0).toLocaleString("en-US")}</span> up
 													{price.listings && price.listings !== price.quantity ? (
@@ -202,7 +184,7 @@ function AuctionHousePage() {
 												</span>
 											) : null}
 										</span>
-										{price?.listed && price.minUnit !== undefined ? (
+										{price.listed && price.minUnit !== undefined ? (
 											<span className="flex-none text-right">
 												<Money
 													copper={buyPrice({ minUnit: price.minUnit, p10Unit: price.p10Unit })}
@@ -215,33 +197,27 @@ function AuctionHousePage() {
 												) : null}
 											</span>
 										) : (
-											<span className="flex-none text-xs text-muted-foreground">
-												{price && !price.listed ? "None up" : ""}
-											</span>
+											<span className="flex-none text-xs text-muted-foreground">None up</span>
 										)}
 									</ItemHover>
 								</li>
 							);
 						})}
 					</ul>
-				) : null}
+				)}
 
-				{total > PAGE ? (
+				{ready && (page > 1 || market.data?.more) ? (
 					<div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
 						<span className="num">
-							{((page - 1) * PAGE + 1).toLocaleString("en-US")}–{Math.min(page * PAGE, total).toLocaleString("en-US")}{" "}
-							of {total.toLocaleString("en-US")}
+							{((page - 1) * PAGE + 1).toLocaleString("en-US")}–
+							{((page - 1) * PAGE + rows.length).toLocaleString("en-US")}
+							{total !== undefined ? ` of ${total.toLocaleString("en-US")}` : ""}
 						</span>
 						<span className="flex gap-2">
 							<Button variant="outline" size="sm" disabled={page <= 1} onClick={() => set({ page: page - 1 })}>
 								Previous
 							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={page * PAGE >= total}
-								onClick={() => set({ page: page + 1 })}
-							>
+							<Button variant="outline" size="sm" disabled={!market.data?.more} onClick={() => set({ page: page + 1 })}>
 								Next
 							</Button>
 						</span>

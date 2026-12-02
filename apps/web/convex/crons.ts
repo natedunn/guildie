@@ -4,6 +4,9 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 crons.interval("sync guild rosters", { hours: 1 }, internal.sync.syncAll, {});
+
+// Guildie's copy of the auction houses players use, from Forever AH (auctionMirror.ts).
+crons.interval("mirror auction houses", { minutes: 10 }, internal.auctionMirror.tick, {});
 crons.weekly(
 	"sync recipe catalog",
 	{ dayOfWeek: "tuesday", hourUTC: 9, minuteUTC: 0 },

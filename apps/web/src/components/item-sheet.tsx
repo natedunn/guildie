@@ -16,7 +16,7 @@ import { RequestButton, RequestRow } from "@/components/requests";
 import { TrackButton } from "@/components/track-button";
 import { buttonVariants } from "@/components/ui/button";
 import { UpgradeWhy } from "@/components/upgrade-why";
-import { useAuctionPrices } from "@/lib/auctions";
+import { houseReady, useAuctionPrices } from "@/lib/auctions";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
@@ -347,19 +347,25 @@ function AuctionPrices({ itemId, name }: { itemId: number; name?: string }) {
 	const { data: homes } = useQuery(convexQuery(api.auctions.homes, {}));
 	const home = homes?.[0];
 	const houses = home ? [factionHouse(home.ruleset, home.faction), neutralHouse(home.ruleset)] : [];
-	const { data, error } = useAuctionPrices(
+	const { data } = useAuctionPrices(
 		home?.region ?? "us",
 		houses.map((h) => h.id),
 		[itemId],
 		!!home,
 	);
-	if (!home) return null;
-	const rows = houses.map((h) => ({ house: h, price: data?.prices.find((p) => p.houseId === h.id) }));
-	if (!error && rows.every((r) => r.price && !r.price.listed)) return null;
+	if (!home || !data) return null;
+	const rows = houses.map((h) => ({
+		house: h,
+		ready: houseReady(data, h.id),
+		price: data.prices.find((p) => p.houseId === h.id && p.listed),
+	}));
+	// Nothing up anywhere (and both houses copied): no section at all.
+	if (rows.every((r) => r.ready && !r.price)) return null;
+	const asOf = data.houses.find((h) => h.houseId === houses[0]?.id)?.asOf;
 	return (
 		<Section title="Auction house">
 			<ul className="space-y-1.5 text-[13px]">
-				{rows.map(({ house, price }) => (
+				{rows.map(({ house, ready, price }) => (
 					<li key={house.id} className="flex items-baseline justify-between gap-3">
 						<Link
 							to="/auction-house"
@@ -369,10 +375,8 @@ function AuctionPrices({ itemId, name }: { itemId: number; name?: string }) {
 						>
 							{houseName(house.kind)}
 						</Link>
-						{!price ? (
-							<span className="text-xs text-muted-foreground">{error ? "" : "Loading…"}</span>
-						) : !price.listed || price.minUnit === undefined ? (
-							<span className="text-xs text-muted-foreground">None up</span>
+						{!price || price.minUnit === undefined ? (
+							<span className="text-xs text-muted-foreground">{ready ? "None up" : "Not yet"}</span>
 						) : (
 							<span className="text-right">
 								<Money copper={buyPrice({ minUnit: price.minUnit, p10Unit: price.p10Unit })} />
@@ -385,11 +389,9 @@ function AuctionPrices({ itemId, name }: { itemId: number; name?: string }) {
 					</li>
 				))}
 			</ul>
-			{error ? <p className="text-xs text-destructive">{error}</p> : null}
 			<p className="text-xs text-muted-foreground">
 				{home.ruleset}
-				{rows[0]?.price?.asOf ? `, as of ${ago(rows[0].price.asOf)}` : ""}. From Forever AH, using Blizzard's Battle.net
-				API.
+				{asOf ? `, as of ${ago(asOf)}` : ""}. From Forever AH, using Blizzard's Battle.net API.
 			</p>
 		</Section>
 	);

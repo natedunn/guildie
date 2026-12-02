@@ -155,15 +155,53 @@ export function pickHouses(text: string | undefined, home: Home | undefined): Ho
 
 // ---- Prices ---------------------------------------------------------------------
 
-/** How long a cached price counts as fresh. Houses change hourly; Forever AH picks each snapshot up within the hour. */
-export const PRICE_TTL_MS = 20 * 60_000;
+// Guildie keeps its own copy of the houses players use (convex/auctionMirror.ts):
+// one worker reads each house from Forever AH after it changes, a page of
+// MARKET_PAGE items at a time, and pages only ever read that copy.
 
-/** At most this many items per refresh (Forever AH's `ids=` limit). */
-export const MAX_IDS = 100;
+/** Items per request when copying a house (the most Forever AH's market list gives at once). */
+export const MARKET_PAGE = 200;
 
-/** Whether a cached price (or the lack of one) should be asked for again. */
-export function isStale(fetchedAt: number | undefined, now: number) {
-	return fetchedAt === undefined || now - fetchedAt > PRICE_TTL_MS;
+/** How long a house someone looked at outside their guilds' houses keeps being copied. */
+export const WANTED_MS = 3 * 24 * 3600_000;
+
+/**
+ * The houses to keep copied: each guild's faction house and its ruleset's
+ * Blackwater, plus houses players looked at lately (`wanted`, "region:houseId").
+ * Guilds without a known ruleset or faction add nothing. Returns "region:houseId" keys.
+ */
+export function housesToMirror(
+	guilds: { region: Region; ruleset?: string; faction?: string }[],
+	wanted: string[] = [],
+): Set<string> {
+	const keys = new Set(wanted);
+	for (const g of guilds) {
+		const ruleset = parseRuleset(g.ruleset);
+		const faction = parseFaction(g.faction);
+		if (!ruleset) continue;
+		if (faction) keys.add(`${g.region}:${factionHouse(ruleset, faction).id}`);
+		keys.add(`${g.region}:${neutralHouse(ruleset).id}`);
+	}
+	return keys;
+}
+
+/** The numbers a copied price row is compared on, so an unchanged item isn't written again. */
+const PRICE_FIELDS = [
+	"name",
+	"quality",
+	"minUnit",
+	"p10Unit",
+	"medianUnit",
+	"quantity",
+	"listings",
+	"marketValue",
+	"changePct",
+	"soldPerDay",
+] as const;
+
+/** Whether a stored row already says what a fresh price says (its snapshot time aside). */
+export function samePrice(row: Partial<Record<(typeof PRICE_FIELDS)[number] | "listed", unknown>>, price: Price) {
+	return row.listed === true && PRICE_FIELDS.every((k) => row[k] === price[k]);
 }
 
 /** One row of Forever AH's market table, as `GET /v1/houses/{key}/market` returns it. */
@@ -184,6 +222,8 @@ export type MarketRow = {
 export type Price = {
 	itemId: number;
 	name?: string;
+	/** "COMMON", "RARE"... as Forever AH gives it. */
+	quality?: string;
 	minUnit: number;
 	p10Unit?: number;
 	medianUnit?: number;
@@ -208,6 +248,7 @@ export function priceFromRow(row: MarketRow): Price | undefined {
 	return {
 		itemId,
 		name: typeof row.item.name === "string" ? row.item.name : undefined,
+		quality: typeof row.item.quality === "string" ? row.item.quality : undefined,
 		minUnit: Math.round(min),
 		p10Unit: round(num(c.p10_unit)),
 		medianUnit: round(num(c.median_unit)),

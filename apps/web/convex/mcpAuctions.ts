@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { type ActionCtx, internalAction, internalQuery } from "./_generated/server";
-import { ensurePrices, homesOfUser, sourceGet } from "./auctions";
+import { type HouseState, homesOfUser } from "./auctions";
 import { pickProfile } from "./helper";
 import { ownCharacters, vConnection, viewerOf } from "./mcp";
 import { findItems, trainerSkill } from "./mcpGuild";
@@ -22,30 +22,33 @@ import { RECIPE_PROFESSIONS, recipeColor, recipesOf } from "./shared/recipeSkill
 import { type Region, VENDOR_REAGENTS } from "./shared/wow";
 
 // MCP tools about the auction house (docs/mcp.md, docs/auction-house.md).
-// They're actions, since a price Guildie hasn't cached yet is fetched from
-// Forever AH on the spot (auctions.ensurePrices); what they read runs in the
-// internal queries below, as the connected player. The player's houses come
-// from their characters' guilds, so the app never has to ask for a ruleset
-// or faction: their faction's house and Blackwater (Booty Bay) by default.
+// They read Guildie's own copy of the houses (auctionMirror.ts) and never
+// call Forever AH; a house nobody's guild uses is asked for (auctions.want)
+// and copied within minutes. What they read runs in the internal queries
+// below, as the connected player. The player's houses come from their
+// characters' guilds, so the app never has to ask for a ruleset or faction:
+// their faction's house and Blackwater (Booty Bay) by default.
 
 const CREDIT = "Prices: Forever AH (forever-ah.com), from Blizzard's Battle.net API.";
-const STALE =
-	"Forever AH didn't answer just now, so these are the prices Guildie had saved (see each one's age); items it never had show no price. Try again in a minute for fresh ones.";
 
-/** Fetch what's missing or old; false when Forever AH didn't answer (the cache is used as it is). */
-async function refreshed(ctx: ActionCtx, region: Region, houses: House[], itemIds: number[]) {
-	try {
-		await ensurePrices(
-			ctx,
-			region,
-			houses.map((h) => h.id),
-			itemIds,
-		);
-		return true;
-	} catch (err) {
-		if (err instanceof ConvexError) return false;
-		throw err;
-	}
+/** Prices and house states for some items; houses Guildie doesn't copy yet are asked for. */
+async function read(ctx: ActionCtx, region: Region, houses: House[], itemIds: number[]) {
+	const data: { rows: Doc<"auctionPrices">[]; houses: HouseState[] } = await ctx.runQuery(internal.auctions.cached, {
+		region,
+		houseIds: houses.map((h) => h.id),
+		itemIds,
+	});
+	const missing = data.houses.filter((h) => !h.ready).map((h) => h.houseId);
+	if (missing.length) await ctx.runMutation(internal.auctions.want, { region, houseIds: missing });
+	return data;
+}
+
+/** A note for houses Guildie has no copy of yet. */
+function notReady(houses: House[], states: HouseState[]) {
+	const missing = houses.filter((h) => !states.find((s) => s.houseId === h.id)?.ready);
+	return missing.length
+		? `Guildie is copying ${missing.map(houseLabel).join(" and ")} from Forever AH now (none of the player's guilds trade there); ask again in about 10 minutes for prices there.`
+		: "";
 }
 
 export const priceContext = internalQuery({
@@ -58,24 +61,18 @@ export const priceContext = internalQuery({
 	},
 });
 
-/** Forever AH's own item search, for names Guildie's items don't know exactly. */
-async function searchSource(text: string): Promise<Candidate[]> {
-	if (/^\d+$/.test(text.trim())) {
-		const item = await sourceGet<{ item_id?: number; name?: string }>(`/items/${text.trim()}`).catch(() => null);
-		return item?.item_id && item.name ? [{ itemId: item.item_id, name: item.name }] : [];
-	}
-	const hits = await sourceGet<{ item_id: number; name: string }[]>(
-		`/items/search?q=${encodeURIComponent(text)}`,
-	).catch(() => []);
-	return hits.slice(0, 20).map((h) => ({ itemId: h.item_id, name: h.name }));
+/** Items up for sale in the region whose name matches, for names Guildie's items don't know exactly. */
+async function searchMarket(ctx: ActionCtx, region: Region, text: string): Promise<Candidate[]> {
+	if (/^\d+$/.test(text.trim())) return [];
+	return await ctx.runQuery(internal.auctions.namesLike, { region, text });
 }
 
 /** "Horde (Orgrimmar, Undercity, Thunder Bluff), Normal". */
 const where = (h: House) => `${houseLabel(h)} (${houseCities(h.kind)})`;
 
-function priceText(row: Doc<"auctionPrices"> | undefined, now: number) {
-	if (!row) return "no price yet";
-	if (!row.listed) return "none listed";
+function priceText(row: Doc<"auctionPrices"> | undefined, state: HouseState | undefined, now: number) {
+	if (!state?.ready) return "no copy of this house yet";
+	if (!row?.listed) return "none listed";
 	const parts = [
 		`${money(buyPrice({ minUnit: row.minUnit ?? 0, p10Unit: row.p10Unit }))} each`,
 		row.minUnit !== undefined && row.p10Unit !== undefined && row.p10Unit > row.minUnit
@@ -83,7 +80,7 @@ function priceText(row: Doc<"auctionPrices"> | undefined, now: number) {
 			: "",
 		row.medianUnit !== undefined ? `median ${money(row.medianUnit)}` : "",
 		`${row.quantity ?? 0} up in ${row.listings ?? 0} ${row.listings === 1 ? "listing" : "listings"}`,
-		row.asOf ? `as of ${ago(row.asOf, now)}` : "",
+		state.asOf ? `as of ${ago(state.asOf, now)}` : "",
 	];
 	return parts.filter(Boolean).join(", ");
 }
@@ -97,22 +94,17 @@ export const priceTool = internalAction({
 		const { homes, local } = await ctx.runQuery(internal.mcpAuctions.priceContext, { connectionId, items: asked });
 		const houses = pickHouses(house, homes[0]);
 		if (typeof houses === "string") return houses;
+		const region = homes[0]?.region ?? "us";
 		const resolved = await Promise.all(
 			asked.map(async (text, i) => {
 				const mine = local[i] ?? [];
 				const exactHere =
 					mine.filter((c) => fold(c.name) === fold(text) || String(c.itemId) === text.trim()).length === 1;
-				return pickItem(text, mine, exactHere ? [] : await searchSource(text));
+				return pickItem(text, mine, exactHere ? [] : await searchMarket(ctx, region, text));
 			}),
 		);
 		const ids = resolved.flatMap((f) => (f.itemId ? [f.itemId] : []));
-		const region = homes[0]?.region ?? "us";
-		const fresh = await refreshed(ctx, region, houses, ids);
-		const rows: Doc<"auctionPrices">[] = await ctx.runQuery(internal.auctions.cached, {
-			region,
-			houseIds: houses.map((h) => h.id),
-			itemIds: ids,
-		});
+		const { rows, houses: states } = await read(ctx, region, houses, ids);
 		const now = Date.now();
 		const lines = [
 			`Auction prices (${region.toUpperCase()}), per unit. "Each" is what buying a few would cost (the 10th percentile, so one cheap listing doesn't count).`,
@@ -125,12 +117,14 @@ export const priceTool = internalAction({
 			lines.push(`- ${f.name} (item id ${f.itemId})${f.itemId in VENDOR_REAGENTS ? ", also sold by vendors" : ""}:`);
 			for (const h of houses) {
 				const row = rows.find((r) => r.houseId === h.id && r.itemId === f.itemId);
-				lines.push(`  ${where(h)}: ${priceText(row, now)}`);
+				const state = states.find((x) => x.houseId === h.id);
+				lines.push(`  ${where(h)}: ${priceText(row, state, now)}`);
 			}
 		}
 		if (!homes.length && !house)
 			lines.push("(Guildie doesn't know the player's ruleset and faction; their characters' guilds give it.)");
-		if (!fresh) lines.push(STALE);
+		const note = notReady(houses, states);
+		if (note) lines.push(note);
 		lines.push(CREDIT);
 		return lines.join("\n");
 	},
@@ -239,17 +233,12 @@ export const professionCostTool = internalAction({
 		const reagentIds = [
 			...new Set(recipes.flatMap((r) => r.reagents.map((x) => x.itemId)).filter((id) => !(id in VENDOR_REAGENTS))),
 		];
-		const fresh = await refreshed(ctx, region, houses, reagentIds);
-		const rows: Doc<"auctionPrices">[] = await ctx.runQuery(internal.auctions.cached, {
-			region,
-			houseIds: houses.map((h) => h.id),
-			itemIds: reagentIds,
-		});
-		/** Copper each, "none" when nothing was up, undefined when Guildie has no price at all. */
+		const { rows, houses: states } = await read(ctx, region, houses, reagentIds);
+		/** Copper each, "none" when nothing is up, undefined when Guildie has no copy of the house yet. */
 		const unit = (houseId: number, itemId: number) => {
+			if (!states.find((x) => x.houseId === houseId)?.ready) return undefined;
 			const row = rows.find((r) => r.houseId === houseId && r.itemId === itemId);
-			if (!row) return undefined;
-			if (!row.listed || row.minUnit === undefined) return "none" as const;
+			if (!row?.listed || row.minUnit === undefined) return "none" as const;
 			return buyPrice({ minUnit: row.minUnit, p10Unit: row.p10Unit });
 		};
 		const lines = [
@@ -282,7 +271,7 @@ export const professionCostTool = internalAction({
 				return [
 					`${houseLabel(h)} ${money(total)}`,
 					unlisted.length ? ` + ${unlisted.join(", ")} (none up)` : "",
-					unknown.length ? ` + ${unknown.join(", ")} (no price yet)` : "",
+					unknown.length ? ` + ${unknown.join(", ")} (no copy of the house yet)` : "",
 				].join("");
 			});
 			lines.push(
@@ -296,7 +285,8 @@ export const professionCostTool = internalAction({
 		}
 		if (data.recipes.length > recipes.length)
 			lines.push(`…and ${data.recipes.length - recipes.length} more. Ask for a narrower range.`);
-		if (!fresh) lines.push(STALE);
+		const note = notReady(houses, states);
+		if (note) lines.push(note);
 		lines.push(CREDIT);
 		return lines.join("\n");
 	},

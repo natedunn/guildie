@@ -80,8 +80,8 @@ and inbox.
   its skill-up colors and what one craft's reagents cost at each house).
   The player's houses come from their characters' guilds, so the app never
   asks for a ruleset or faction. These two are actions (`MCP_ACTION_TOOLS`
-  in `convex/http.ts`): a price Guildie hasn't cached is fetched from
-  Forever AH first.
+  in `convex/http.ts`): they read Guildie's copy of the houses, and ask
+  for a house it doesn't copy yet.
 
 Gold is the addon's `money` (copper, addon 0.26+), kept on the character's
 `addonSnapshots` row and only ever shown to that character's own player.
@@ -120,8 +120,9 @@ existed, or with its box unticked, don't have it; reconnecting allows it.
 To add a read tool: a handler in `convex/mcp.ts` (or `mcpPlayer.ts`, `mcpGuild.ts`) (an `internalQuery` that
 starts with `viewerOf` and returns a string), its name in `MCP_TOOLS` in
 `convex/http.ts`, and its description and arguments in `apps/mcp/src/tools.ts`.
-A read tool that has to fetch something first is an `internalAction` that
-reads through an internal query (which starts with `viewerOf`), listed in
+A read tool that has to run several steps (or write, like asking for an
+auction house Guildie doesn't copy yet) is an `internalAction` that reads
+through an internal query (which starts with `viewerOf`), listed in
 `MCP_ACTION_TOOLS` instead (`convex/mcpAuctions.ts`).
 A tool that changes something is an `internalMutation` starting with
 `writerOf` (character settings) or `actorOf` (acting in guilds), in

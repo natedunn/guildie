@@ -2,9 +2,10 @@
 
 Guildie shows auction house prices on the Auction House page
 (`/auction-house`), in the item panel, in the inventory's item tooltips
-(`ItemHover` with `auction`, warmed for the whole page by
-`useWarmAuctionPrices`; nothing for Soulbound, Binds when picked up or quest
-items), and to AI apps (`auction_price`, `profession_cost`; docs/mcp.md).
+(`ItemHover` with `auction`; nothing for Soulbound, Binds when picked up or
+quest items), and to AI apps (`auction_price`, `profession_cost`;
+docs/mcp.md). All of them read Guildie's own copy of the houses, so prices
+show at once and no player's visit ever reaches Forever AH.
 
 ## Where prices come from
 
@@ -14,29 +15,55 @@ API, once an hour: `GET /data/wow/ruleset/{ruleset}/auctions/{house}` and
 filtered: each call is the whole house (100k+ listings, tens of MB).
 
 So Guildie doesn't call it. [Forever AH](https://forever-ah.com/api/)
-reads every house each hour and answers per item (`/v1/houses/{key}/market?ids=…`,
-up to 100 ids; search with `q`; history per item). It's free, needs no
-key, and asks callers to cache what they can, keep to about one request a
-second, and credit "Forever AH" and Blizzard's Battle.net API. Every place
-Guildie shows prices carries that credit.
+reads every house each hour and serves it as JSON (`/v1/houses/{key}/market`,
+200 items a page, sortable; search with `q`; history per item). It's free,
+needs no key, and asks callers to cache what they can, keep to about one
+request a second, and credit "Forever AH" and Blizzard's Battle.net API.
+Every place Guildie shows prices carries that credit.
 
-`convex/auctions.ts` talks to it:
+## Guildie's copy (`convex/auctionMirror.ts`)
 
-- `auctionPrices`: one row per item per house, fetched again when a page or
-  AI tool asks for it and the row is older than `PRICE_TTL_MS` (20 min).
-  `listed: false` remembers that nothing was up.
-- `auctionHouses`: Forever AH's own key for each house (its URLs use that,
-  not Blizzard's id), from its house list, read again daily.
-- Pages read the cache with `view` (live) and ask for stale rows with
-  `refresh` (`useAuctionPrices`, `src/lib/auctions.ts`). The page's list and
-  search is `browse`, which also stores the prices it brings back and
-  fetches unknown items' icons from Blizzard (`items.ensure`).
-- Forever AH can take 10s or more to answer what isn't in its own cache
-  (a repeat comes back at once), so `sourceGet` waits up to 30s and never
-  sends a timed-out request again. It answers 502-504 for a few seconds now
-  and then; those are tried once more after two seconds. Requests go one
-  at a time (houses one after another). Cached prices keep showing while
-  it's down.
+Guildie keeps a copy of the houses its players use, and that's the only
+code that calls Forever AH:
+
+- Every 10 minutes (`crons.ts`) `tick` reads Forever AH's house list (one
+  request): its key for each house (`auctionHouses.houseKey`; its URLs use
+  that, not Blizzard's id) and when it last read each house.
+- The houses copied: each guild's faction house and its ruleset's
+  Blackwater (`housesToMirror`), plus any house a player looked at in the
+  last 3 days (`wantedAt`, set by the Auction House page and the AI tools
+  when they ask for a house that isn't copied).
+- When one of those has a newer snapshot than Guildie's copy, a chain of
+  `step`s reads it a page of 200 at a time, sorted by name, one request
+  every 2 seconds after the last answer, one house after another. A house
+  is about 7,000 items, so about 37 requests; with Forever AH taking 5-12s
+  per page, that's one request every 10-15 seconds while houses change,
+  and nothing in between. The number of players makes no difference.
+- Only items whose numbers changed are written (`samePrice`). Once a house
+  is read, items that were up but weren't seen are marked `listed: false`
+  (`sweep`), and the house gets `mirroredSnapshot` (what "as of" shows) and
+  `listedCount`.
+- One chain at a time: it holds a lease (`auctionMirror`) it renews each
+  step. If Forever AH fails or times out (30s), that page is tried again a
+  minute later; after 3 failures in a row the chain stops until the next
+  tick. Either way it carries on from the page it got to (`auctionRuns`). If
+  Forever AH takes a new snapshot partway through, the house is read again
+  from the start.
+- Item names and icons for items Guildie hasn't seen come from Blizzard
+  (`items.ensure`), once per item.
+
+## Reading it (`convex/auctions.ts`)
+
+- `view`: some items' prices at some houses, their icons, and whether each
+  house is copied yet (`useAuctionPrices`, `src/lib/auctions.ts`; tooltips
+  and the item panel).
+- `market`: the Auction House page: a house sorted by most listed,
+  priciest, biggest change or name (an index each), or a search by name
+  (`search_name`, up to 200 results).
+- A house that isn't copied yet (none of Guildie's guilds trade there)
+  shows "Guildie is copying this auction house" and is asked for
+  (`wantHouse`); its prices appear within minutes.
+- Price history per item isn't shown anywhere, so it isn't copied.
 
 "Each" prices are the 10th percentile (`buyPrice`): what buying a few
 would cost, so one cheap listing doesn't set the price.

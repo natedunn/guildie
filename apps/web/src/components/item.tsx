@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { Money } from "@/components/money";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useAuctionPrices, useHome } from "@/lib/auctions";
+import { houseReady, useAuctionPrices, useHome } from "@/lib/auctions";
 import { cn } from "@/lib/utils";
 
 // Items as the game shows them: a square icon with a quality-colored edge,
@@ -137,8 +137,9 @@ function HoverBody({ item, auction }: { item: ItemLike; auction?: { count: numbe
 function HoverPrice({ itemId, count }: { itemId: number; count: number }) {
 	const home = useHome();
 	const house = home ? factionHouse(home.ruleset, home.faction) : undefined;
-	const { data, error } = useAuctionPrices(home?.region ?? "us", house ? [house.id] : [], [itemId], !!house);
+	const { data } = useAuctionPrices(home?.region ?? "us", house ? [house.id] : [], [itemId], !!house);
 	if (!house) return null;
+	const ready = houseReady(data, house.id);
 	const price = data?.prices.find((p) => p.houseId === house.id);
 	const each =
 		price?.listed && price.minUnit !== undefined
@@ -152,7 +153,7 @@ function HoverPrice({ itemId, count }: { itemId: number; count: number }) {
 				{each !== undefined ? (
 					<Money copper={each} />
 				) : (
-					<span className="text-white/60">{error ? "Unavailable" : price ? "None up" : "Loading…"}</span>
+					<span className="text-white/60">{!data ? "Loading…" : ready ? "None up" : "Not yet"}</span>
 				)}
 			</div>
 			{each !== undefined && count > 1 ? (
