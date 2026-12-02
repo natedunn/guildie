@@ -25,6 +25,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 ### Improvements
 
 - **Guildie, Addon:** Gear suggestions now look up to 5 levels ahead (was 3) and say how far off the item is: "possible upgrade (in 3 lvls)" in game, "Possible upgrade, in 3 levels" on Guildie. When an item is only worth mentioning for you, its tooltip now also says "No guildmates need this" (or why it can't be traded), so you know nobody else was left out.
+- **Addon:** Your own rows on reagent and Waylaid tooltips ("You | 131") now follow the character you're playing as you go: a skill-up, or a recipe you just learned, shows right away instead of after a /reload. Restart the game once after updating.
 
 ### Fixes
 
