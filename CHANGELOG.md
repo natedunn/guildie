@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Improvements
+
+- **Guildie:** On the guild map, the list of who's where fills the space beside the map.
+
 ## 0.4.1
 
 ### Fixes
