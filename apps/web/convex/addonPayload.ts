@@ -8,6 +8,8 @@
 // addons running) are accepted. Kept free of
 // Convex and value imports so `node --test` can run it (addonPayload.test.ts).
 
+import type { Keybind } from "./shared/keybinds";
+
 export const PAYLOAD_VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 /**
@@ -56,6 +58,8 @@ export const LIMITS = {
 	objectives: 12,
 	/** Addons running (the addon sends at most 200). */
 	addons: 200,
+	/** Bound keys (the addon sends at most 400). */
+	keybinds: 400,
 	name: 120,
 } as const;
 
@@ -178,6 +182,12 @@ export type AddonCharacter = {
 	 * last carries a list. Kept only if the player shares it (convex/addons.ts).
 	 */
 	addons?: { capturedAt: number; list: AddonEntry[] };
+	/**
+	 * Keybinds (optional within payload 7): every bound key and what action
+	 * bar keys cast; `set` 1 is account-wide, 2 this character's. Private
+	 * unless the player makes them public (convex/keybinds.ts).
+	 */
+	keybinds?: { capturedAt: number; set?: 1 | 2; list: Keybind[] };
 	/** Retained positive completion confirmations; absence is not a deletion. */
 	completedQuestIds?: number[];
 	deliveries?: Delivery[];
@@ -334,6 +344,50 @@ function addons(x: unknown, now: number) {
 	}
 	list.sort((a, b) => (a.title ?? a.name).localeCompare(b.title ?? b.name));
 	return { capturedAt: time(o.capturedAt, "addons.capturedAt", now), list };
+}
+
+/** Keybinds, cleaned rather than refused: a bad entry is dropped, not the character. */
+function keybinds(x: unknown, now: number): AddonCharacter["keybinds"] {
+	const o = obj(x, "keybinds");
+	const seen = new Set<string>();
+	const list: Keybind[] = [];
+	for (const raw of arr(o.list ?? [], "keybinds.list", LIMITS.keybinds)) {
+		if (!isObject(raw)) continue;
+		const key = addonText(raw.key, 40);
+		const command = addonText(raw.command, 80);
+		// A key does one thing: the first one listed wins, like the game.
+		if (!key || !command || seen.has(key)) continue;
+		seen.add(key);
+		const label = addonText(raw.label, 100);
+		const category = addonText(raw.category, 60);
+		const action = isObject(raw.action) ? keybindAction(raw.action) : undefined;
+		list.push({
+			key,
+			command,
+			...(label ? { label } : {}),
+			...(category ? { category } : {}),
+			...(action ? { action } : {}),
+		});
+	}
+	return {
+		capturedAt: time(o.capturedAt, "keybinds.capturedAt", now),
+		...(o.set === 1 || o.set === 2 ? { set: o.set } : {}),
+		list,
+	};
+}
+
+function keybindAction(a: Record<string, unknown>) {
+	const type = addonText(a.type, 24);
+	if (!type) return undefined;
+	const id = typeof a.id === "number" && Number.isInteger(a.id) && a.id > 0 && a.id < 1e9 ? a.id : undefined;
+	const name = addonText(a.name, 100);
+	const icon = typeof a.icon === "string" && /^[a-z0-9_-]{1,80}$/i.test(a.icon) ? a.icon.toLowerCase() : undefined;
+	return {
+		type,
+		...(id !== undefined ? { id } : {}),
+		...(name ? { name } : {}),
+		...(icon ? { icon } : {}),
+	};
 }
 
 const ITEM_LEVEL_LINE = /^Item Level (\d+)$/;
@@ -571,6 +625,7 @@ export function parseCharacter(raw: unknown, now: number): Parsed {
 			inventory: opt(c.inventory, (i) => inventory(i, now)),
 			quests: opt(c.quests, (q) => quests(q, now)),
 			addons: opt(c.addons, (a) => addons(a, now)),
+			keybinds: opt(c.keybinds, (k) => keybinds(k, now)),
 			deliveries: opt(c.deliveries, (events) =>
 				arr(events, "deliveries", 200).map((raw) => {
 					const e = obj(raw, "delivery");

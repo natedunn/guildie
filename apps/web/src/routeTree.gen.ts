@@ -45,6 +45,7 @@ import { Route as ApiHelperPairPollRouteImport } from './routes/api/helper/pair/
 import { Route as CRegionSlugIndexRouteImport } from './routes/c/$region/$slug/index'
 import { Route as CRegionSlugAddonsRouteImport } from './routes/c/$region/$slug/addons'
 import { Route as CRegionSlugInventoryRouteImport } from './routes/c/$region/$slug/inventory'
+import { Route as CRegionSlugKeybindsRouteImport } from './routes/c/$region/$slug/keybinds'
 import { Route as CRegionSlugPreferencesRouteImport } from './routes/c/$region/$slug/preferences'
 import { Route as CRegionSlugProfessionsRouteImport } from './routes/c/$region/$slug/professions'
 import { Route as CRegionSlugTalentsRouteImport } from './routes/c/$region/$slug/talents'
@@ -237,6 +238,11 @@ const CRegionSlugInventoryRoute = CRegionSlugInventoryRouteImport.update({
   path: '/inventory',
   getParentRoute: () => CRegionSlugRoute,
 } as any)
+const CRegionSlugKeybindsRoute = CRegionSlugKeybindsRouteImport.update({
+  id: '/keybinds',
+  path: '/keybinds',
+  getParentRoute: () => CRegionSlugRoute,
+} as any)
 const CRegionSlugPreferencesRoute = CRegionSlugPreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -376,6 +383,7 @@ export interface FileRoutesByTo {
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -426,6 +434,7 @@ export interface FileRoutesById {
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -477,6 +486,7 @@ export interface FileRouteTypes {
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -522,6 +532,7 @@ export interface FileRouteTypes {
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -571,6 +582,7 @@ export interface FileRouteTypes {
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -868,6 +880,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CRegionSlugInventoryRouteImport
       parentRoute: typeof CRegionSlugRoute
     }
+    '/c/$region/$slug/keybinds': {
+      id: '/c/$region/$slug/keybinds'
+      path: '/keybinds'
+      fullPath: '/c/$region/$slug/keybinds'
+      preLoaderRoute: typeof CRegionSlugKeybindsRouteImport
+      parentRoute: typeof CRegionSlugRoute
+    }
     '/c/$region/$slug/preferences': {
       id: '/c/$region/$slug/preferences'
       path: '/preferences'
@@ -993,6 +1012,7 @@ const ApiHelperPairRouteWithChildren = ApiHelperPairRoute._addFileChildren(
 interface CRegionSlugRouteChildren {
   CRegionSlugAddonsRoute: typeof CRegionSlugAddonsRoute
   CRegionSlugInventoryRoute: typeof CRegionSlugInventoryRoute
+  CRegionSlugKeybindsRoute: typeof CRegionSlugKeybindsRoute
   CRegionSlugPreferencesRoute: typeof CRegionSlugPreferencesRoute
   CRegionSlugProfessionsRoute: typeof CRegionSlugProfessionsRoute
   CRegionSlugTalentsRoute: typeof CRegionSlugTalentsRoute
@@ -1002,6 +1022,7 @@ interface CRegionSlugRouteChildren {
 const CRegionSlugRouteChildren: CRegionSlugRouteChildren = {
   CRegionSlugAddonsRoute: CRegionSlugAddonsRoute,
   CRegionSlugInventoryRoute: CRegionSlugInventoryRoute,
+  CRegionSlugKeybindsRoute: CRegionSlugKeybindsRoute,
   CRegionSlugPreferencesRoute: CRegionSlugPreferencesRoute,
   CRegionSlugProfessionsRoute: CRegionSlugProfessionsRoute,
   CRegionSlugTalentsRoute: CRegionSlugTalentsRoute,

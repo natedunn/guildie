@@ -54,15 +54,17 @@ as `{ userId, connectionId }`, encrypted in the OAuth grant.
 
 Reading, limited to what the player sees on the site: their own guilds
 (whatever their visibility), public guilds where the site shows them to
-anyone, and their own bags, banks, gold, quest progress, requests and inbox.
+anyone, and their own bags, banks, gold, quest progress, keybinds, requests
+and inbox.
 
 - The player's own: `me` (characters with level, class, guild, professions
   and gold; what this app may do), `my_inventory` (with gold), `my_quests`
   (quest logs with objectives, and guildmates on the same quests),
   `my_crafting` (per profession: skill-ups from known recipes with reagents
   on hand, what the bags can make now, trainer recipes to learn),
-  `tracked_crafts`, `my_requests` (their own, crafts asked of them, crafts
-  they accepted), `my_notifications`.
+  `tracked_crafts`, `my_keybinds` (which key casts what, from the addon),
+  `my_requests` (their own, crafts asked of them, crafts they accepted),
+  `my_notifications`.
 - A guild's: `guild_roster` (any public guild too; 200 per page), `character`
   (a public guild's too, by full name), `who_can_craft` (a public guild's
   too), `guild_requests`, `guild_activity`, `guild_quests` (dungeon and raid

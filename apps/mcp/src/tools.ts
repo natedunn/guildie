@@ -202,6 +202,21 @@ function registerReads(server: McpServer, call: Call) {
 		call("my_inventory"),
 	);
 	server.registerTool(
+		"my_keybinds",
+		{
+			title: "My keybinds",
+			description:
+				"The player's own characters' keybinds, as the addon last read them: which key (with modifiers) casts which spell, item or macro. Abilities only unless all is set or there's a search.",
+			inputSchema: {
+				character: ownCharacter,
+				search: z.string().max(64).optional().describe('A key or ability, e.g. "Shift F" or "Fireball".'),
+				all: z.boolean().optional().describe("Every bind (movement, interface), not just abilities."),
+			},
+			annotations: READ_ONLY,
+		},
+		call("my_keybinds"),
+	);
+	server.registerTool(
 		"my_quests",
 		{
 			title: "My quests",

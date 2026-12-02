@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { characterAddons } from "./addons";
 import { pickProfile } from "./helper";
+import { keybindsTab } from "./keybinds";
 import { type CharacterFields, pendingFromClaim } from "./pending";
 import { preferencesOf } from "./preferences";
 import { vRegion, vVisibility } from "./schema";
@@ -252,6 +253,11 @@ export const character = query({
 				isOwner: mine !== undefined,
 				isMember,
 			}),
+			/**
+			 * Whether the viewer gets a Keybinds tab (its player always; anyone
+			 * else if they're public), and whose they are. Null: no tab.
+			 */
+			keybinds: await keybindsTab(ctx, mine ?? claims[0], mine !== undefined),
 			talentLayouts: layouts
 				.map(({ specId, name, nodes }) => ({
 					specId,

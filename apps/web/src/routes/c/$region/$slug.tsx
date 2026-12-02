@@ -9,7 +9,8 @@ import { ago, rankLabel } from "@/lib/format";
 import { shareMeta } from "@/lib/share";
 
 // A character's pages: gear (index), talents, professions, the player's addons
-// (if shared with the viewer) and, for the player who claimed them, preferences. The header and
+// (if shared with the viewer), keybinds (the player's own, or public ones)
+// and, for the player who claimed them, preferences. The header and
 // tabs live here so they stay put while the tabs switch.
 export const Route = createFileRoute("/c/$region/$slug")({
 	loader: async ({ context, params }) => {
@@ -136,6 +137,11 @@ function CharacterLayout() {
 						{data.addons && (
 							<PageTab to="/c/$region/$slug/addons" params={params}>
 								Addons
+							</PageTab>
+						)}
+						{data.keybinds && (
+							<PageTab to="/c/$region/$slug/keybinds" params={params}>
+								Keybinds
 							</PageTab>
 						)}
 						{data.canEdit && (

@@ -160,7 +160,12 @@ export const viewer = query({
 });
 
 /** One of the viewer's claimed characters, or a user-facing error. */
-async function myClaim(ctx: MutationCtx, userId: Id<"users">, region: Doc<"ownedCharacters">["region"], slug: string) {
+export async function myClaim(
+	ctx: QueryCtx,
+	userId: Id<"users">,
+	region: Doc<"ownedCharacters">["region"],
+	slug: string,
+) {
 	const claim = (
 		await ctx.db
 			.query("ownedCharacters")

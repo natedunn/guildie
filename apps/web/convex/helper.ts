@@ -352,6 +352,7 @@ export const ingest = mutation({
 			accepted.push(match.slug);
 			if (c.addons && (!addons || c.addons.capturedAt > addons.capturedAt)) addons = c.addons;
 			if (c.inventory && (await storeInventory(ctx, row.userId, key, c.inventory, now))) inventoryChanged = true;
+			if (c.keybinds) await storeKeybinds(ctx, row.userId, key, c.keybinds, now);
 
 			// Icons (and names, where Blizzard's item API has none) for gear we
 			// haven't seen yet, with the game's tooltip as the fallback.
@@ -471,6 +472,24 @@ async function storeInventory(
 		}));
 	if (itemIds.length) await ctx.scheduler.runAfter(0, internal.items.ensure, { itemIds, hints });
 	return true;
+}
+
+/** A newer keybinds read (or another player's upload after a re-claim) replaces the last. */
+async function storeKeybinds(
+	ctx: MutationCtx,
+	userId: Id<"users">,
+	key: Pick<Doc<"characters">, "flavor" | "region" | "slug">,
+	keybinds: NonNullable<AddonCharacter["keybinds"]>,
+	now: number,
+) {
+	const existing = await ctx.db
+		.query("characterKeybinds")
+		.withIndex("by_slug", (q) => q.eq("flavor", key.flavor).eq("region", key.region).eq("slug", key.slug))
+		.unique();
+	if (existing && existing.userId === userId && existing.capturedAt >= keybinds.capturedAt) return;
+	const row = { userId, ...key, ...keybinds, receivedAt: now };
+	if (existing) await ctx.db.replace(existing._id, row);
+	else await ctx.db.insert("characterKeybinds", row);
 }
 
 function matchOwned(owned: Doc<"ownedCharacters">[], c: AddonCharacter) {

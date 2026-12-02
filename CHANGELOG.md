@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### New
+
+- **Guildie, Addon:** A Keybinds tab on your characters shows which key casts what: a keyboard you can flip through Shift, Ctrl and Alt, every bind on a key when you hover or tap it, and a searchable list. Only you see it unless you make it public, and your connected AI apps can read it too. The addon reads your keybinds at /reload or logout.
+
 ### Fixes
 
 - **App, Addon:** Played a new character that Guildie doesn't know yet? "Refresh my characters" now works in the Windows app too: it opens Battle.net in your browser, and the app picks up the new character by itself. The addon and the app's notice now say to do that, instead of telling you to claim it on guildie.club.

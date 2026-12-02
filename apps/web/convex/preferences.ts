@@ -5,7 +5,8 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 
 /**
  * What a player chose for one of their characters: stat priority, preferred
- * gear types, items removed from its suggestions, whether it's in the sidebar. Kept in its own table
+ * gear types, items removed from its suggestions, whether it's in the sidebar,
+ * whether its keybinds are public. Kept in its own table
  * (characterPreferences), apart from the claim: a claim is what Battle.net
  * says the player owns and gets rewritten on every sign-in, preferences are
  * the player's and only they change them. Nothing else may delete or
@@ -13,7 +14,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
  */
 export type Preferences = Pick<
 	Doc<"characterPreferences">,
-	"statPriority" | "gearPreference" | "dismissedItems" | "sidebar"
+	"statPriority" | "gearPreference" | "dismissedItems" | "sidebar" | "keybindsPublic"
 >;
 
 type Key = Pick<Doc<"ownedCharacters">, "userId" | "flavor" | "region" | "slug">;
@@ -44,6 +45,7 @@ export async function preferencesOf(
 		gearPreference: from.gearPreference,
 		dismissedItems: from.dismissedItems,
 		sidebar: row?.sidebar,
+		keybindsPublic: row?.keybindsPublic,
 	};
 }
 

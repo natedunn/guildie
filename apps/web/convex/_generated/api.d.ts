@@ -30,6 +30,7 @@ import type * as helper from "../helper.js";
 import type * as http from "../http.js";
 import type * as inventory from "../inventory.js";
 import type * as items from "../items.js";
+import type * as keybinds from "../keybinds.js";
 import type * as learnLevels from "../learnLevels.js";
 import type * as maintainers from "../maintainers.js";
 import type * as mcp from "../mcp.js";
@@ -57,8 +58,10 @@ import type * as shared_dungeonResources from "../shared/dungeonResources.js";
 import type * as shared_dungeons from "../shared/dungeons.js";
 import type * as shared_fishing from "../shared/fishing.js";
 import type * as shared_foreverTalents from "../shared/foreverTalents.js";
+import type * as shared_gathering from "../shared/gathering.js";
 import type * as shared_itemCategories from "../shared/itemCategories.js";
 import type * as shared_itemInfo from "../shared/itemInfo.js";
+import type * as shared_keybinds from "../shared/keybinds.js";
 import type * as shared_mcpText from "../shared/mcpText.js";
 import type * as shared_notifications from "../shared/notifications.js";
 import type * as shared_proficiencies from "../shared/proficiencies.js";
@@ -83,6 +86,7 @@ import type * as unclaimed from "../unclaimed.js";
 import type * as upgradeProfiles from "../upgradeProfiles.js";
 import type * as users from "../users.js";
 import type * as viewPrefs from "../viewPrefs.js";
+import type * as waylaidUse from "../waylaidUse.js";
 
 import type {
   ApiFromModules,
@@ -113,6 +117,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   inventory: typeof inventory;
   items: typeof items;
+  keybinds: typeof keybinds;
   learnLevels: typeof learnLevels;
   maintainers: typeof maintainers;
   mcp: typeof mcp;
@@ -140,8 +145,10 @@ declare const fullApi: ApiFromModules<{
   "shared/dungeons": typeof shared_dungeons;
   "shared/fishing": typeof shared_fishing;
   "shared/foreverTalents": typeof shared_foreverTalents;
+  "shared/gathering": typeof shared_gathering;
   "shared/itemCategories": typeof shared_itemCategories;
   "shared/itemInfo": typeof shared_itemInfo;
+  "shared/keybinds": typeof shared_keybinds;
   "shared/mcpText": typeof shared_mcpText;
   "shared/notifications": typeof shared_notifications;
   "shared/proficiencies": typeof shared_proficiencies;
@@ -166,6 +173,7 @@ declare const fullApi: ApiFromModules<{
   upgradeProfiles: typeof upgradeProfiles;
   users: typeof users;
   viewPrefs: typeof viewPrefs;
+  waylaidUse: typeof waylaidUse;
 }>;
 
 /**

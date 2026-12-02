@@ -410,6 +410,53 @@ test("addons: loaded ones only, plain titles, no Blizzard_; only the latest char
     eq(byGuid["Player-4904-00000001"].addons, nil, "an older character's list is dropped")
 end)
 
+test("keybinds: every bound key, with what bar buttons hold", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W", "UP" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+            { "ACTIONBUTTON2", "BINDING_HEADER_ACTIONBAR", "SHIFT-F" },
+            { "ACTIONBUTTON3", "BINDING_HEADER_ACTIONBAR", "CTRL-F" },
+            { "MULTIACTIONBAR1BUTTON1", "BINDING_HEADER_ACTIONBAR", "F" },
+            { "SHAPESHIFTBUTTON1", "BINDING_HEADER_ACTIONBAR", "ALT-1" },
+            { "TOGGLEBACKPACK", "BINDING_HEADER_INTERFACE" },
+        },
+        actions = {
+            [1] = { "spell", 585, 135924 },
+            [2] = { "macro", 3, "Interface\\Icons\\INV_Misc_QuestionMark", "|cffffffffHeal|r" },
+            [61] = { "item", 6948, 134414 },
+        },
+        spells = { [585] = "Smite", [1234] = "Shadowform" },
+        forms = { [1] = { 136200, false, true, 1234 } },
+    })
+    _G.BINDING_NAME_MOVEFORWARD = "Move Forward"
+    _G.BINDING_HEADER_MOVEMENT = "Movement Keys"
+    wow.load(state)
+    _G.ActionButton2 = { action = 2 }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local c = payload(state.db).characters[1]
+    local binds = c.keybinds
+    eq(binds.capturedAt, state.time, "capturedAt")
+    eq(binds.set, 1, "account-wide set")
+    eq(#binds.list, 7, "each key once, unbound commands left out")
+    local byKey = {}
+    for _, b in ipairs(binds.list) do byKey[b.key] = b end
+    eq(byKey.W.label, "Move Forward", "the game's name for the command")
+    eq(byKey.UP.command, "MOVEFORWARD", "second key too")
+    eq(byKey.W.category, "Movement Keys", "category header")
+    eq(byKey.W.action, nil, "not a button")
+    eq(byKey["1"].action.name, "Smite")
+    eq(byKey["1"].action.icon, "135924", "file id icon")
+    eq(byKey["SHIFT-F"].action.type, "macro")
+    eq(byKey["SHIFT-F"].action.name, "Heal", "macro name without color codes")
+    eq(byKey["SHIFT-F"].action.icon, "inv_misc_questionmark", "texture path to its file name")
+    eq(byKey["CTRL-F"].action, nil, "an empty slot")
+    eq(byKey.F.action.type, "item", "bottom left bar starts at slot 61")
+    eq(byKey.F.action.id, 6948)
+    eq(byKey["ALT-1"].action.name, "Shadowform", "stance")
+    _G.ActionButton2 = nil
+end)
+
 test("addons: a client that can't list them keeps the last list", function()
     local state = lich({
         addons = false,

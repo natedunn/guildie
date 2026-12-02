@@ -537,3 +537,39 @@ test("matchTrainer: only certain matches, at least skill 1", () => {
 	assert.equal(out.ambiguous, 3);
 	assert.equal(out.unmatched, 1);
 });
+
+test("keybinds: cleaned rather than refused, one command per key", () => {
+	const parsed = parseCharacter(
+		{
+			...v2,
+			keybinds: {
+				capturedAt: T,
+				set: 2,
+				list: [
+					{ key: "W", command: "MOVEFORWARD", label: "Move Forward", category: "Movement Keys" },
+					{
+						key: "SHIFT-F",
+						command: "ACTIONBUTTON2",
+						action: { type: "spell", id: 585, name: "Smite", icon: "135924" },
+					},
+					{ key: "SHIFT-F", command: "ACTIONBUTTON3" },
+					{ key: "1", command: "ACTIONBUTTON1", action: { type: "macro", name: "|cffffffffHeal|r", icon: "../x" } },
+					{ key: "", command: "JUMP" },
+					"not a bind",
+				],
+			},
+		},
+		NOW,
+	);
+	assert.ok(parsed.ok);
+	assert.equal(parsed.character.keybinds?.capturedAt, T * 1000);
+	assert.equal(parsed.character.keybinds?.set, 2);
+	assert.deepEqual(parsed.character.keybinds?.list, [
+		{ key: "W", command: "MOVEFORWARD", label: "Move Forward", category: "Movement Keys" },
+		{ key: "SHIFT-F", command: "ACTIONBUTTON2", action: { type: "spell", id: 585, name: "Smite", icon: "135924" } },
+		{ key: "1", command: "ACTIONBUTTON1", action: { type: "macro", name: "Heal" } },
+	]);
+	const older = parseCharacter(v2, NOW);
+	assert.ok(older.ok);
+	assert.equal(older.character.keybinds, undefined, "older addons don't send them");
+});

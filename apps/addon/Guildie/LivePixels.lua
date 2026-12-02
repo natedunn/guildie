@@ -209,7 +209,13 @@ local function render(_, delta)
         if not snapshot then
             local characters = {}
             for _, character in pairs(GuildieDB and GuildieDB.characters or {}) do
-                characters[#characters + 1] = character
+                -- Keybinds are big and rarely change: they go with the
+                -- /reload or logout upload only.
+                local copy = {}
+                for k, v in pairs(character) do
+                    if k ~= "keybinds" then copy[k] = v end
+                end
+                characters[#characters + 1] = copy
             end
             snapshot = json({version = GuildieDB and GuildieDB.version or 4, characters = characters})
             snapshotBytes = #snapshot

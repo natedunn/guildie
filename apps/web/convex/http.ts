@@ -47,6 +47,7 @@ const MCP_TOOLS = {
 	my_notifications: internal.mcpPlayer.notifications,
 	tracked_crafts: internal.mcpPlayer.trackedCrafts,
 	my_crafting: internal.mcpPlayer.myCrafting,
+	my_keybinds: internal.mcpPlayer.myKeybinds,
 	guild_quests: internal.mcpGuild.guildQuests,
 	guild_addons: internal.mcpGuild.guildAddons,
 	recipes: internal.mcpGuild.recipes,
