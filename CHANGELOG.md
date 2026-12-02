@@ -20,6 +20,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 - **Guildie:** Auction prices show at once everywhere: Guildie keeps its own copy of your guild's auction houses, updated as soon as Forever AH has new prices, instead of asking for each item while you wait. Searching and sorting the Auction House page is instant too.
 - **Guildie:** On the guild map, the list of who's where fills the space beside the map.
 
+### Fixes
+
+- **Guildie:** The guild map fills the window height properly again on wide screens with the list beside it, and you can filter the list by name or zone or press Escape to clear a selection.
+
 ## 0.4.1
 
 ### Fixes
