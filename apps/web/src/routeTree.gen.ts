@@ -42,6 +42,9 @@ import { Route as ApiHelperSnapshotRouteImport } from './routes/api/helper/snaps
 import { Route as CRegionSlugRouteImport } from './routes/c/$region/$slug'
 import { Route as GRegionSlugRouteImport } from './routes/g/$region/$slug'
 import { Route as SettingsAppChangelogRouteImport } from './routes/settings/app_.changelog'
+import { Route as ApiHelperBackupDownloadRouteImport } from './routes/api/helper/backup/download'
+import { Route as ApiHelperBackupFinishRouteImport } from './routes/api/helper/backup/finish'
+import { Route as ApiHelperBackupStartRouteImport } from './routes/api/helper/backup/start'
 import { Route as ApiHelperPairPollRouteImport } from './routes/api/helper/pair/poll'
 import { Route as CRegionSlugIndexRouteImport } from './routes/c/$region/$slug/index'
 import { Route as CRegionSlugAddonsRouteImport } from './routes/c/$region/$slug/addons'
@@ -225,6 +228,21 @@ const SettingsAppChangelogRoute = SettingsAppChangelogRouteImport.update({
   path: '/app/changelog',
   getParentRoute: () => SettingsRoute,
 } as any)
+const ApiHelperBackupDownloadRoute = ApiHelperBackupDownloadRouteImport.update({
+  id: '/api/helper/backup/download',
+  path: '/api/helper/backup/download',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHelperBackupFinishRoute = ApiHelperBackupFinishRouteImport.update({
+  id: '/api/helper/backup/finish',
+  path: '/api/helper/backup/finish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHelperBackupStartRoute = ApiHelperBackupStartRouteImport.update({
+  id: '/api/helper/backup/start',
+  path: '/api/helper/backup/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHelperPairPollRoute = ApiHelperPairPollRouteImport.update({
   id: '/poll',
   path: '/poll',
@@ -347,6 +365,9 @@ export interface FileRoutesByFullPath {
   '/c/$region/$slug': typeof CRegionSlugRouteWithChildren
   '/g/$region/$slug': typeof GRegionSlugRouteWithChildren
   '/settings/app/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
@@ -395,6 +416,9 @@ export interface FileRoutesByTo {
   '/api/helper/signout': typeof ApiHelperSignoutRoute
   '/api/helper/snapshot': typeof ApiHelperSnapshotRoute
   '/settings/app/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
@@ -448,6 +472,9 @@ export interface FileRoutesById {
   '/c/$region/$slug': typeof CRegionSlugRouteWithChildren
   '/g/$region/$slug': typeof GRegionSlugRouteWithChildren
   '/settings/app_/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
@@ -502,6 +529,9 @@ export interface FileRouteTypes {
     | '/c/$region/$slug'
     | '/g/$region/$slug'
     | '/settings/app/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
@@ -550,6 +580,9 @@ export interface FileRouteTypes {
     | '/api/helper/signout'
     | '/api/helper/snapshot'
     | '/settings/app/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
@@ -602,6 +635,9 @@ export interface FileRouteTypes {
     | '/c/$region/$slug'
     | '/g/$region/$slug'
     | '/settings/app_/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
@@ -649,6 +685,9 @@ export interface RootRouteChildren {
   ApiHelperSnapshotRoute: typeof ApiHelperSnapshotRoute
   CRegionSlugRoute: typeof CRegionSlugRouteWithChildren
   GRegionSlugRoute: typeof GRegionSlugRouteWithChildren
+  ApiHelperBackupDownloadRoute: typeof ApiHelperBackupDownloadRoute
+  ApiHelperBackupFinishRoute: typeof ApiHelperBackupFinishRoute
+  ApiHelperBackupStartRoute: typeof ApiHelperBackupStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -883,6 +922,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings/app/changelog'
       preLoaderRoute: typeof SettingsAppChangelogRouteImport
       parentRoute: typeof SettingsRoute
+    }
+    '/api/helper/backup/download': {
+      id: '/api/helper/backup/download'
+      path: '/api/helper/backup/download'
+      fullPath: '/api/helper/backup/download'
+      preLoaderRoute: typeof ApiHelperBackupDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/helper/backup/finish': {
+      id: '/api/helper/backup/finish'
+      path: '/api/helper/backup/finish'
+      fullPath: '/api/helper/backup/finish'
+      preLoaderRoute: typeof ApiHelperBackupFinishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/helper/backup/start': {
+      id: '/api/helper/backup/start'
+      path: '/api/helper/backup/start'
+      fullPath: '/api/helper/backup/start'
+      preLoaderRoute: typeof ApiHelperBackupStartRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/helper/pair/poll': {
       id: '/api/helper/pair/poll'
@@ -1128,6 +1188,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHelperSnapshotRoute: ApiHelperSnapshotRoute,
   CRegionSlugRoute: CRegionSlugRouteWithChildren,
   GRegionSlugRoute: GRegionSlugRouteWithChildren,
+  ApiHelperBackupDownloadRoute: ApiHelperBackupDownloadRoute,
+  ApiHelperBackupFinishRoute: ApiHelperBackupFinishRoute,
+  ApiHelperBackupStartRoute: ApiHelperBackupStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

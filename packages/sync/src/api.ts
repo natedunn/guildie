@@ -145,6 +145,60 @@ export class Api {
 		if (!res.ok && res.status !== 404) throw new Error(`Guildie answered ${res.status}`);
 	}
 
+	/**
+	 * UI backups (backup.ts): tell the site what's about to be uploaded. null
+	 * when the token is unknown; `unchanged` when the newest backup is the same.
+	 */
+	async backupStart(info: {
+		computer: string;
+		wowAccount: string;
+		size: number;
+		sha256: string;
+		fileCount: number;
+		characters: string[];
+		skipped: string[];
+	}): Promise<null | { unchanged: true } | { unchanged: false; id: string; uploadUrl: string }> {
+		const res = await this.fetch("/api/helper/backup/start", { method: "POST", body: JSON.stringify(info) });
+		return await this.backupAnswer(res);
+	}
+
+	/** The upload is done: the site checks it and lists it. */
+	async backupFinish(id: string): Promise<null | { ok: boolean }> {
+		const res = await this.fetch("/api/helper/backup/finish", { method: "POST", body: JSON.stringify({ id }) });
+		return await this.backupAnswer(res);
+	}
+
+	/** Where to download a backup from, and its checksum. */
+	async backupDownload(
+		id: string,
+	): Promise<null | { url: string; sha256: string; size: number; wowAccount: string; characters: string[] }> {
+		const res = await this.fetch("/api/helper/backup/download", { method: "POST", body: JSON.stringify({ id }) });
+		return await this.backupAnswer(res);
+	}
+
+	private async backupAnswer<T>(res: Response): Promise<T | null> {
+		if (res.status === 401) return null;
+		const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+		if (res.status === 404) throw new Error("This Guildie doesn't have backups yet.");
+		if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `Guildie answered ${res.status}`);
+		return body;
+	}
+
+	/** PUT a file to a signed storage URL (no Guildie token goes with it). */
+	async putSigned(url: string, body: Uint8Array<ArrayBuffer>) {
+		const res = await this.fetchImpl(url, { method: "PUT", body });
+		if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+	}
+
+	/** GET a file from a signed storage URL, up to `max` bytes. */
+	async getSigned(url: string, max: number) {
+		const res = await this.fetchImpl(url, { method: "GET" });
+		if (!res.ok) throw new Error(`Download failed (${res.status})`);
+		const body = new Uint8Array(await res.arrayBuffer());
+		if (body.length > max) throw new Error("Download too large");
+		return body;
+	}
+
 	async signOut() {
 		await this.fetch("/api/helper/signout", { method: "POST" }).catch(() => undefined);
 	}

@@ -22,6 +22,7 @@ Save the secrets in one password-manager item as you go.
 | Dev routing secret                 | secret | Part 3  | Worker `guildie-gateway-dev` `ROUTING_SECRET` **and** cloud dev `AUTH_GATEWAY_SECRET` |
 | Prod routing secret                | secret | Part 3  | Worker `guildie-gateway` `ROUTING_SECRET` **and** prod `AUTH_GATEWAY_SECRET`          |
 | CurseForge API key                 | secret | (any)   | cloud dev and prod `CURSEFORGE_API_KEY` (console.curseforge.com → API keys; optional) |
+| R2 key for UI backups              | secret | (any)   | cloud dev and prod `R2_BACKUPS_ACCESS_KEY_ID`, `R2_BACKUPS_SECRET_ACCESS_KEY`: an R2 Account API token, Object Read & Write on bucket `guildie-backups` only. Also `R2_BACKUPS_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`), `R2_BACKUPS_BUCKET` (`guildie-backups`), `R2_BACKUPS_PREFIX` (`dev`, `prod`; keeps tiers apart in one bucket). Optional: without them, backups say they're unavailable |
 | Prod deploy key                    | secret | Part 6  | build variable `CONVEX_DEPLOY_KEY` on the `main` trigger                              |
 | Preview deploy key                 | secret | Part 6  | build variable `CONVEX_DEPLOY_KEY` on the other-branches trigger                      |
 

@@ -12,6 +12,7 @@
 //     getStatus(): Promise<Status>,               // sync status, see connection.ts
 //     onStatus(cb): () => void,                   // ...and its changes
 //     addon: { info, install, uninstall({ savedData }), openFolder },  // the Addon page
+//     backups: { setEnabled(on), backupNow, restore(id, character?), undo },  // UI backups
 //     chooseWowFolder(), uploadNow(), restartToUpdate(),
 //   }
 
@@ -35,6 +36,12 @@ if (isGuildieUrl(location.href)) {
 			install: () => ipcRenderer.invoke("guildie:addon-install"),
 			uninstall: (options?: unknown) => ipcRenderer.invoke("guildie:addon-uninstall", options),
 			openFolder: () => ipcRenderer.invoke("guildie:addon-open-folder"),
+		},
+		backups: {
+			setEnabled: (enabled: unknown) => ipcRenderer.invoke("guildie:backups-enabled", enabled),
+			backupNow: () => ipcRenderer.invoke("guildie:backups-now"),
+			restore: (id: unknown, character?: unknown) => ipcRenderer.invoke("guildie:backups-restore", id, character),
+			undo: () => ipcRenderer.invoke("guildie:backups-undo"),
 		},
 		chooseWowFolder: () => ipcRenderer.invoke("guildie:choose-wow"),
 		uploadNow: () => ipcRenderer.invoke("guildie:upload-now"),

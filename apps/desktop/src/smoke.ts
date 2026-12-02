@@ -77,7 +77,7 @@ export async function runSmokeTest(
 		check(
 			"bridge has exactly the agreed functions",
 			security.keys ===
-				"addon,checkForUpdates,chooseWowFolder,getState,getStatus,isDesktop,onStatus,refreshCharacters,restartToUpdate,setLivePixels,setNotifyOption,setToken,signIn,signOut,uploadNow,version",
+				"addon,backups,checkForUpdates,chooseWowFolder,getState,getStatus,isDesktop,onStatus,refreshCharacters,restartToUpdate,setLivePixels,setNotifyOption,setToken,signIn,signOut,uploadNow,version",
 			security.keys,
 		);
 		check('html[data-desktop="true"]', security.dataset === "true");
@@ -129,6 +129,16 @@ export async function runSmokeTest(
 			(await page<{ notify?: { itemsMailed?: boolean } }>("window.guildieDesktop.getStatus()")).notify?.itemsMailed ===
 				true,
 		);
+		const badBackupSwitch = await rejects('window.guildieDesktop.backups.setEnabled("yes")');
+		check("backups reject non-boolean input", badBackupSwitch.startsWith("rejected"), badBackupSwitch);
+		const badRestore = await rejects('window.guildieDesktop.backups.restore("../../x")');
+		check("backups refuse a malformed restore", badRestore.startsWith("rejected"), badRestore);
+		await page("window.guildieDesktop.backups.setEnabled(true)");
+		check(
+			"backups can be turned on",
+			(await page<{ backups?: { enabled?: boolean } }>("window.guildieDesktop.getStatus()")).backups?.enabled === true,
+		);
+		await page("window.guildieDesktop.backups.setEnabled(false)");
 		check("setToken rejects a malformed token", bad.startsWith("rejected"), bad);
 		const unknown = await rejects('window.guildieDesktop.setToken("gld_' + "x".repeat(32) + '")');
 		check("setToken rejects a token the site doesn't know", unknown.startsWith("rejected"), unknown);

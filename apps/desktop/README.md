@@ -185,8 +185,26 @@ window.guildieDesktop = {
 	// Optional (apps newer than 0.3.50; check it exists): opens `<site>/claim/refresh` in
 	// the player's browser, which re-reads their Battle.net character list.
 	refreshCharacters?(): Promise<void>,
+	// Optional (apps newer than 0.3.50): UI backups (src/backups.ts). The status gains
+	// `backups: { enabled, busy?, lastAt?, lastResult?, error?, undoAvailable }`.
+	backups?: {
+		setEnabled(enabled: boolean): Promise<void>, // back up after WoW closes (off by default)
+		backupNow(): Promise<void>,
+		restore(id: string, character?: string): Promise<void>, // a backup id from convex/backups.ts mine; "<realm>/<name>" for one character; rejects while WoW is open
+		undo(): Promise<void>, // puts back what the last restore replaced
+	},
 };
 ```
+
+UI backups: after WoW closes (and a couple of minutes after the app starts),
+if the player turned them on, the app backs up each `_forever_/WTF/Account/<account>`
+folder: SavedVariables (with collected data left out), per-character layout,
+chat, bindings, macros and enabled addons (`packages/sync/src/backup.ts`).
+It skips the upload when nothing changed. Files go to and from the private R2
+bucket `guildie-backups` through signed URLs from `/api/helper/backup/*`
+(`apps/web/convex/backups.ts`). A restore copies what it replaces to
+`%APPDATA%\guildie\desktop\backup-undo` first. Nothing about a backup's
+contents or paths goes to the page.
 
 Calls from a different Guildie site than the one the app is set to (say a
 preview opened from guildie.club) get `{ connected: false }`, and `setToken`

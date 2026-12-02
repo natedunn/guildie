@@ -6,6 +6,7 @@ import { OpenSourceNote } from "@/components/open-source-note";
 import { SectionTitle } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { UiBackups } from "@/components/ui-backups";
 import { AllReleasesLink, WhatsNew } from "@/components/whats-new";
 import { desktop, type NotifyOption, type UpdateState, useDesktopStatus, useInDesktopApp } from "@/lib/desktop";
 import { ago } from "@/lib/format";
@@ -13,8 +14,9 @@ import { markSeen } from "@/lib/release-notes";
 import { Row, Rows } from "./addon";
 
 // Settings → App: the Guildie app for Windows. In the app, its version and
-// updates; on the web, where to get it. Either way, the computers connected
-// to your account (each is a token that can upload your addon's data).
+// updates; on the web, where to get it. Either way, UI backups (backing up
+// and restoring only in the app) and the computers connected to your account
+// (each is a token that can upload your addon's data).
 export const Route = createFileRoute("/settings/app")({
 	head: () => ({ meta: [{ title: "App · Settings · Guildie" }] }),
 	component: AppSettings,
@@ -31,6 +33,10 @@ function AppSettings() {
 		<div className="max-w-3xl pb-12">
 			{inApp ? <ThisApp /> : <GetTheApp />}
 			{inApp && <NotifyWhilePlaying />}
+			<section id="backups" className="mt-10 scroll-mt-4">
+				<SectionTitle>Experimental: UI backups</SectionTitle>
+				<UiBackups inApp={inApp} />
+			</section>
 			<section id="whats-new" className="mt-10 scroll-mt-4">
 				<div className="flex items-baseline justify-between gap-3">
 					<SectionTitle>What's new</SectionTitle>
