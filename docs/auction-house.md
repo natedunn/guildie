@@ -34,17 +34,18 @@ code that calls Forever AH:
   last 3 days (`wantedAt`, set by the Auction House page and the AI tools
   when they ask for a house that isn't copied).
 - When one of those has a newer snapshot than Guildie's copy, a chain of
-  `step`s reads it a page of 200 at a time, sorted by name, one request
-  every 2 seconds after the last answer, one house after another. A house
-  is about 7,000 items, so about 37 requests; with Forever AH taking 5-12s
-  per page, that's one request every 10-15 seconds while houses change,
-  and nothing in between. The number of players makes no difference.
+  `step`s reads it a page of 200 at a time, sorted by name, the next
+  request 2 seconds after the last answer. Two chains (`CHAINS`) run side
+  by side, each on its own house. A house is about 7,000 items, so about 37
+  requests; with Forever AH taking 10-15s per page, that's about 10 minutes
+  a house and one request every 5-8 seconds while houses change, and
+  nothing in between. The number of players makes no difference.
 - Only items whose numbers changed are written (`samePrice`). Once a house
   is read, items that were up but weren't seen are marked `listed: false`
   (`sweep`), and the house gets `mirroredSnapshot` (what "as of" shows) and
   `listedCount`.
-- One chain at a time: it holds a lease (`auctionMirror`) it renews each
-  step. If Forever AH fails or times out (30s), that page is tried again a
+- Each chain holds a lease (an `auctionMirror` row per slot) it renews
+  each step. If Forever AH fails or times out (30s), that page is tried again a
   minute later; after 3 failures in a row the chain stops until the next
   tick. Either way it carries on from the page it got to (`auctionRuns`). If
   Forever AH takes a new snapshot partway through, the house is read again

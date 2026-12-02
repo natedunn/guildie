@@ -20,17 +20,20 @@ import { REGIONS, type Region } from "./shared/wow";
 // This is the only code that calls Forever AH. Every few minutes `tick` reads
 // Forever AH's house list (one request), and when a house players use has a
 // newer snapshot than Guildie's copy, a chain of `step`s reads it a page of
-// MARKET_PAGE items at a time, one request every STEP_MS, houses one after
-// another. Only items whose numbers changed are written; once a house is
-// read, the items not seen are marked as no longer up (`sweep`). So Forever
-// AH sees about one request every 10-15 seconds while houses change, and
+// MARKET_PAGE items at a time, one request every STEP_MS after the last
+// answer. CHAINS chains run side by side, each on its own house. Only items
+// whose numbers changed are written; once a house is read, the items not
+// seen are marked as no longer up (`sweep`). Forever AH takes 10-15s a page,
+// so it sees about one request every 5-8 seconds while houses change, and
 // nothing at all from players' visits, however many there are.
 //
-// One chain at a time: it holds a lease (auctionMirror) it renews each step.
+// Each chain holds a lease (an auctionMirror row per `slot`) it renews each step.
 // If a request fails (Forever AH down, slow), the step is tried again a
 // minute later; after MAX_FAILURES in a row the chain stops and the next
 // tick starts it again. Either way the copy carries on from where it got to.
 
+/** Houses copied at once. Each is one slow request at a time, so this is how many Forever AH serves for us at once. */
+const CHAINS = 2;
 const STEP_MS = 2_000;
 const LEASE_MS = 3 * 60_000;
 /** A run older than this is started over (its snapshot is long gone). */
@@ -41,36 +44,45 @@ const MAX_FAILURES = 3;
 
 type SourceHouse = { house_key: number; region: string; house_id: number; last_snapshot?: string; house_type?: string };
 
-async function lease(ctx: MutationCtx) {
-	return await ctx.db.query("auctionMirror").first();
+const vSlot = { slot: v.optional(v.number()) };
+
+/** A chain's lease row (rows from before chains had slots are slot 0). */
+async function lease(ctx: MutationCtx, slot = 0) {
+	return (await ctx.db.query("auctionMirror").collect()).find((r) => (r.slot ?? 0) === slot) ?? null;
 }
 
-/** Take the lease if no chain holds it; false when one does. */
+/** Take the lease of every chain that isn't running; the slots taken. */
 export const claim = internalMutation({
 	args: {},
-	handler: async (ctx): Promise<boolean> => {
-		const row = await lease(ctx);
+	handler: async (ctx): Promise<number[]> => {
 		const now = Date.now();
-		if (row && row.leaseUntil > now) return false;
-		if (row) await ctx.db.patch(row._id, { leaseUntil: now + LEASE_MS });
-		else await ctx.db.insert("auctionMirror", { leaseUntil: now + LEASE_MS });
-		return true;
+		const taken: number[] = [];
+		for (let slot = 0; slot < CHAINS; slot++) {
+			const row = await lease(ctx, slot);
+			if (row && row.leaseUntil > now) continue;
+			if (row) await ctx.db.patch(row._id, { leaseUntil: now + LEASE_MS, failures: 0 });
+			else await ctx.db.insert("auctionMirror", { slot, leaseUntil: now + LEASE_MS });
+			taken.push(slot);
+		}
+		return taken;
 	},
 });
 
 export const release = internalMutation({
-	args: {},
-	handler: async (ctx) => {
-		const row = await lease(ctx);
-		if (row) await ctx.db.patch(row._id, { leaseUntil: 0, failures: 0 });
+	args: { slots: v.array(v.number()) },
+	handler: async (ctx, { slots }) => {
+		for (const slot of slots) {
+			const row = await lease(ctx, slot);
+			if (row) await ctx.db.patch(row._id, { leaseUntil: 0, failures: 0 });
+		}
 	},
 });
 
 /** A request failed: true to try again in RETRY_MS (lease kept), false to stop (lease let go). */
 export const failed = internalMutation({
-	args: {},
-	handler: async (ctx): Promise<boolean> => {
-		const row = await lease(ctx);
+	args: vSlot,
+	handler: async (ctx, { slot }): Promise<boolean> => {
+		const row = await lease(ctx, slot);
 		if (!row) return false;
 		const failures = (row.failures ?? 0) + 1;
 		if (failures >= MAX_FAILURES) {
@@ -102,11 +114,12 @@ export const saveHouses = internalMutation({
 	},
 });
 
-/** Every few minutes (crons.ts), and when a player asks for a house: read the house list and start the chain. */
+/** Every few minutes (crons.ts), and when a player asks for a house: read the house list and start the chains that aren't running. */
 export const tick = internalAction({
 	args: {},
 	handler: async (ctx): Promise<null> => {
-		if (!(await ctx.runMutation(internal.auctionMirror.claim, {}))) return null;
+		const slots: number[] = await ctx.runMutation(internal.auctionMirror.claim, {});
+		if (!slots.length) return null;
 		try {
 			const list = await sourceGet<SourceHouse[]>("/houses");
 			const houses = list
@@ -121,10 +134,12 @@ export const tick = internalAction({
 			await ctx.runMutation(internal.auctionMirror.saveHouses, { houses });
 		} catch {
 			// Forever AH is down: try again next tick.
-			await ctx.runMutation(internal.auctionMirror.release, {});
+			await ctx.runMutation(internal.auctionMirror.release, { slots });
 			return null;
 		}
-		await ctx.scheduler.runAfter(0, internal.auctionMirror.step, {});
+		// One after another, so two chains don't pick a house at the same moment.
+		for (const [i, slot] of slots.entries())
+			await ctx.scheduler.runAfter(i * STEP_MS, internal.auctionMirror.step, { slot });
 		return null;
 	},
 });
@@ -144,10 +159,10 @@ type Job = {
  * with nothing to do, lets it go and returns null.
  */
 export const next = internalMutation({
-	args: {},
-	handler: async (ctx): Promise<Job | null> => {
+	args: vSlot,
+	handler: async (ctx, { slot = 0 }): Promise<Job | null> => {
 		const now = Date.now();
-		const held = await lease(ctx);
+		const held = await lease(ctx, slot);
 		if (held) await ctx.db.patch(held._id, { leaseUntil: now + LEASE_MS });
 		const house = async (region: Region, houseId: number) =>
 			await ctx.db
@@ -156,7 +171,9 @@ export const next = internalMutation({
 				.unique();
 
 		const runs = await ctx.db.query("auctionRuns").collect();
-		for (const run of runs.filter((r) => !r.sweeping).sort((a, b) => a.startedAt - b.startedAt)) {
+		// This chain's run in progress (or one left by a chain that no longer exists).
+		const mine = (r: Doc<"auctionRuns">) => (r.slot ?? 0) === slot || (r.slot ?? 0) >= CHAINS;
+		for (const run of runs.filter((r) => !r.sweeping && mine(r)).sort((a, b) => a.startedAt - b.startedAt)) {
 			const row = await house(run.region, run.houseId);
 			if (!row || row.houseKey < 0 || now - run.startedAt > RUN_MAX_MS) {
 				await dropRun(ctx, run._id);
@@ -198,6 +215,7 @@ export const next = internalMutation({
 			offset: 0,
 			sweeping: false,
 			startedAt: now,
+			slot,
 		});
 		return {
 			runId,
@@ -221,17 +239,17 @@ async function dropRun(ctx: MutationCtx, runId: Id<"auctionRuns">) {
 
 /** One request: the next page of the house being copied; then the next step, STEP_MS later. */
 export const step = internalAction({
-	args: {},
-	handler: async (ctx): Promise<null> => {
-		const job: Job | null = await ctx.runMutation(internal.auctionMirror.next, {});
+	args: vSlot,
+	handler: async (ctx, { slot = 0 }): Promise<null> => {
+		const job: Job | null = await ctx.runMutation(internal.auctionMirror.next, { slot });
 		if (!job) return null;
 		let body: { total?: number; as_of?: string; rows?: MarketRow[] };
 		try {
 			body = await sourceGet(`/houses/${job.houseKey}/market?sort=name&limit=${MARKET_PAGE}&offset=${job.offset}`);
 		} catch {
 			// Try this page again in a minute, or stop and let the next tick carry on from it.
-			if (await ctx.runMutation(internal.auctionMirror.failed, {}))
-				await ctx.scheduler.runAfter(RETRY_MS, internal.auctionMirror.step, {});
+			if (await ctx.runMutation(internal.auctionMirror.failed, { slot }))
+				await ctx.scheduler.runAfter(RETRY_MS, internal.auctionMirror.step, { slot });
 			return null;
 		}
 		const rows = body.rows ?? [];
@@ -250,7 +268,7 @@ export const step = internalAction({
 			.map((r) => ({ itemId: r.item.item_id, name: r.item.name, quality: r.item.quality }));
 		if (hints.length)
 			await ctx.scheduler.runAfter(0, internal.items.ensure, { itemIds: hints.map((h) => h.itemId), hints });
-		await ctx.scheduler.runAfter(STEP_MS, internal.auctionMirror.step, {});
+		await ctx.scheduler.runAfter(STEP_MS, internal.auctionMirror.step, { slot });
 		return null;
 	},
 });
@@ -285,9 +303,9 @@ export const savePage = internalMutation({
 		done: v.boolean(),
 	},
 	handler: async (ctx, { runId, snapshot, prices, read, done }) => {
-		const held = await lease(ctx);
-		if (held?.failures) await ctx.db.patch(held._id, { failures: 0 });
 		const run = await ctx.db.get(runId);
+		const held = await lease(ctx, run?.slot ?? 0);
+		if (held?.failures) await ctx.db.patch(held._id, { failures: 0 });
 		if (!run || run.sweeping) return;
 		if (snapshot > run.snapshot) {
 			// The pages so far are of an older snapshot, and paging may have shifted: start over.
