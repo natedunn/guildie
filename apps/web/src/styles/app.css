@@ -1147,3 +1147,23 @@ select:not([multiple]) {
 		inset 0 1px 0 rgb(255 240 215 / 0.09),
 		inset 0 0 0 1px rgb(255 240 215 / 0.04);
 }
+
+/* Guild map (routes/g/$region/$slug/map.tsx): on wide screens the stage fills
+   what's left of the pane. The map takes the full stage height in its own
+   aspect ratio (leaving at least 16rem + 1rem gap for the list), and the list
+   fills the rest of the width and height. Kept on an abspos container-type:size
+   box so 100cqh always resolves against the stage's laid-out height (never 0). */
+@media (min-width: 64rem) {
+	.guild-map-stage {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: row;
+		align-items: stretch;
+		gap: 1rem;
+		container-type: size;
+	}
+	.guild-map-frame {
+		width: max(0px, min(calc(100cqw - 17rem), calc(100cqh * var(--ratio))));
+	}
+}

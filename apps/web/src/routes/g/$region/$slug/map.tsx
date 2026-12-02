@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { ClassText } from "@/components/class-name";
+import { SearchInput } from "@/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ago } from "@/lib/format";
@@ -22,7 +23,7 @@ import { cn } from "@/lib/utils";
 // Positions come from the Windows app's live sync, every couple of minutes,
 // so only players who have it on are here. Hovering a dot or a row marks the
 // other; clicking a row picks that character out on the map (switching tab
-// if need be) until it's clicked again.
+// if need be) until it's clicked again or dismissed with Escape.
 
 /** Seen this recently: in game now. */
 const ONLINE_MS = 10 * 60_000;
@@ -76,7 +77,17 @@ function MapPage() {
 	const now = useNow();
 	const [hover, setHover] = useState<string | null>(null);
 	const [picked, setPicked] = useState<string | null>(null);
-	const mapRef = useRef<HTMLDivElement>(null);
+	const mapRef = useRef<HTMLElement>(null);
+
+	useEffect(() => {
+		if (!picked) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") setPicked(null);
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [picked]);
+
 	if (!data) return null;
 	if (data.hidden)
 		return (
@@ -101,76 +112,97 @@ function MapPage() {
 	const show = (key: WorldMapKey) =>
 		void navigate({ search: key === WORLD_MAPS[0].key ? {} : { on: key }, replace: true });
 	const pick = (p: Located) => {
+		if (!p.spot) return;
 		if (picked === p.slug) return setPicked(null);
 		setPicked(p.slug);
-		if (p.spot && p.spot.key !== on) show(p.spot.key);
-		// Phones: the map is above the list, so bring it into view.
-		if (p.spot && !window.matchMedia("(min-width: 1024px)").matches)
+		if (p.spot.key !== on) show(p.spot.key);
+		// Phones and tablets: the map is above the list, so bring it into view.
+		if (!window.matchMedia("(min-width: 1024px)").matches)
 			mapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 	};
 	return (
-		// Wide screens: the page fills the pane and the map fits in what's left, so the pane doesn't scroll.
-		<div className="space-y-4 pb-12 lg:flex lg:flex-1 lg:flex-col lg:pb-6">
-			<p className="max-w-2xl text-[0.8125rem] text-muted-foreground">
-				Where everyone is in game, from players with live sync on in the Guildie app: it updates every couple of minutes
-				while they play.{" "}
-				<Link to="/settings" hash="privacy" className="text-foreground underline underline-offset-4">
-					Hide yours
-				</Link>
-			</p>
-			<Tabs value={on} onValueChange={(key) => show(key as WorldMapKey)}>
-				<TabsList className="max-sm:w-full">
-					{WORLD_MAPS.map((m) => (
-						<TabsTrigger key={m.key} value={m.key}>
-							{m.name}{" "}
-							<span className="num text-xs text-muted-foreground">
-								{people.filter((p) => p.spot?.key === m.key).length}
-							</span>
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
-			{/* Wide screens: this box is what's left of the pane. The map column is as wide as the map can be
-			    at this height (less the credit line), and the list takes the rest of the width. */}
-			<div
-				className="lg:min-h-80 lg:flex-1 lg:[container-type:size]"
-				style={{ "--ratio": world.width / world.height } as CSSProperties}
-			>
-				<div className="grid items-start gap-4 lg:h-full lg:grid-cols-[min(calc(100cqw-18rem),calc((100cqh-1.75rem)*var(--ratio)))_minmax(17rem,1fr)] lg:items-stretch">
-					<div ref={mapRef} className="scroll-mt-4 space-y-2">
-						<div
-							className="surface-card relative w-full overflow-hidden"
-							style={{ aspectRatio: `${world.width} / ${world.height}` }}
-						>
-							<img
-								src={world.art}
-								alt={`Map of ${world.name}`}
-								width={world.width}
-								height={world.height}
-								className="absolute inset-0 size-full select-none"
-								draggable={false}
+		// Wide screens: fill the rest of the pane so the map stays full height without scrolling the page.
+		<div className="flex flex-col gap-3 pb-10 lg:min-h-0 lg:flex-1 lg:pb-4">
+			<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+				<Tabs value={on} onValueChange={(key) => show(key as WorldMapKey)}>
+					<TabsList className="max-sm:w-full">
+						{WORLD_MAPS.map((m) => (
+							<TabsTrigger key={m.key} value={m.key}>
+								{m.name}{" "}
+								<span className="num text-xs text-muted-foreground">
+									{people.filter((p) => p.spot?.key === m.key).length}
+								</span>
+							</TabsTrigger>
+						))}
+					</TabsList>
+				</Tabs>
+				<p className="text-[0.8125rem] text-muted-foreground">
+					Live sync from the Guildie app, updated every few minutes.{" "}
+					<Link to="/settings" hash="privacy" className="text-foreground underline underline-offset-4">
+						Hide yours
+					</Link>
+				</p>
+			</div>
+
+			{/* Wide screens: .guild-map-stage (app.css) sits abspos inside this flex-1 box so 100cqh is
+			    always definite. The map fills the stage height in its own aspect ratio, and the list fills
+			    the remaining width beside it. Short windows fall back to min-h-88 and scroll the pane. */}
+			<div className="lg:relative lg:min-h-88 lg:flex-1">
+				<div
+					className="guild-map-stage flex flex-col gap-4"
+					style={{ "--ratio": world.width / world.height } as CSSProperties}
+				>
+					<section
+						ref={mapRef}
+						aria-label={`Map of ${world.name}`}
+						className="guild-map-frame surface-card relative w-full min-w-0 shrink-0 self-start scroll-mt-4 overflow-hidden lg:max-h-full"
+						style={{ aspectRatio: `${world.width} / ${world.height}` }}
+					>
+						<img
+							src={world.art}
+							alt={`Map of ${world.name}`}
+							width={world.width}
+							height={world.height}
+							className="absolute inset-0 size-full select-none"
+							draggable={false}
+						/>
+						{picked && (
+							<button
+								type="button"
+								aria-label="Clear selected character"
+								onClick={() => setPicked(null)}
+								className="absolute inset-0 z-0 cursor-default"
 							/>
-							{dots.map((p) => (
-								<Dot
-									key={p.slug}
-									person={p}
-									now={now}
-									hovered={hover === p.slug}
-									picked={picked === p.slug}
-									onHover={(open) => setHover(open ? p.slug : null)}
-								/>
-							))}
-						</div>
-						<p className="px-1 text-[0.6875rem] text-muted-foreground/70">
-							Map art from World of Warcraft, © Blizzard Entertainment.
-						</p>
-					</div>
-					{/* Wide screens: the list is as tall as the map and scrolls inside it. */}
-					<div className="relative">
-						<People people={people} now={now} hover={hover} picked={picked} setHover={setHover} pick={pick} />
-					</div>
+						)}
+						{dots.map((p) => (
+							<Dot
+								key={p.slug}
+								person={p}
+								now={now}
+								hovered={hover === p.slug}
+								picked={picked === p.slug}
+								onHover={(open) => setHover(open ? p.slug : null)}
+								onDismiss={() => setPicked(null)}
+							/>
+						))}
+					</section>
+					<aside aria-label="Guildmates on the map" className="relative min-w-0 lg:flex-1">
+						<People
+							people={people}
+							now={now}
+							hover={hover}
+							picked={picked}
+							setHover={setHover}
+							pick={pick}
+							clearPick={() => setPicked(null)}
+						/>
+					</aside>
 				</div>
 			</div>
+
+			<p className="px-0.5 text-[0.6875rem] leading-4 text-muted-foreground/70">
+				Map art from World of Warcraft, © Blizzard Entertainment.
+			</p>
 		</div>
 	);
 }
@@ -181,32 +213,40 @@ function Dot({
 	hovered,
 	picked,
 	onHover,
+	onDismiss,
 }: {
 	person: Located;
 	now: number | null;
 	hovered: boolean;
 	picked: boolean;
 	onHover: (open: boolean) => void;
+	onDismiss: () => void;
 }) {
 	const region = Route.useParams().region;
 	const online = isOnline(p, now);
 	const face = online && !!p.avatarUrl;
 	if (!p.spot) return null;
+	const where = place(p) || "Unknown location";
+	const when = now === null ? "" : online ? ", online now" : `, seen ${ago(p.at, now)}`;
 	return (
-		<Tooltip open={hovered || picked} onOpenChange={onHover}>
+		<Tooltip
+			open={hovered || picked}
+			onOpenChange={(open, details) => {
+				if (!open && picked && details.reason === "escape-key") onDismiss();
+				onHover(open);
+			}}
+		>
 			<TooltipTrigger
 				render={
 					<Link
 						to="/c/$region/$slug"
 						params={{ region, slug: p.slug }}
-						aria-label={`${p.name}: ${place(p)}`}
+						aria-label={`${p.name}, level ${p.level}, ${where}${when}`}
 						className={cn(
-							"absolute -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-(--class) transition-[transform,opacity] duration-150 outline-none",
-							// In game now: the headshot in a ring of the class color. Earlier: a small dot.
-							face ? "size-6 border-2 border-(--class)" : "size-2.5 border border-black/70",
-							!online && "opacity-70",
-							(hovered || picked) && "z-10 scale-125 opacity-100 ring-2 ring-white/80",
-							picked && "z-20 scale-150",
+							// Generous 24px hit area even for small offline dots so hovering and tapping aren't finicky.
+							"group/dot absolute z-10 inline-flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none",
+							hovered && "z-20",
+							picked && "z-30",
 						)}
 						style={
 							{
@@ -216,7 +256,21 @@ function Dot({
 							} as CSSProperties
 						}
 					>
-						{face && <img src={p.avatarUrl} alt="" className="size-full object-cover" draggable={false} />}
+						<span
+							className={cn(
+								"block overflow-hidden rounded-full bg-(--class) transition-[transform,opacity,box-shadow] duration-150",
+								// In game now: the headshot in a ring of the class color. Earlier: a small dot.
+								face ? "size-6 border-2 border-(--class)" : "size-2.5 border border-black/70",
+								!online && "opacity-75",
+								(hovered || picked) && "opacity-100 ring-2 ring-white/85",
+								hovered && !picked && (face ? "scale-120" : "scale-140"),
+								picked && (face ? "scale-130 ring-highlight" : "scale-160 ring-highlight"),
+								"group-focus-visible/dot:opacity-100 group-focus-visible/dot:ring-2 group-focus-visible/dot:ring-highlight",
+								face ? "group-focus-visible/dot:scale-120" : "group-focus-visible/dot:scale-140",
+							)}
+						>
+							{face && <img src={p.avatarUrl} alt="" className="size-full object-cover" draggable={false} />}
+						</span>
 					</Link>
 				}
 			/>
@@ -245,6 +299,7 @@ function People({
 	picked,
 	setHover,
 	pick,
+	clearPick,
 }: {
 	people: Located[];
 	now: number | null;
@@ -252,67 +307,163 @@ function People({
 	picked: string | null;
 	setHover: (slug: string | null) => void;
 	pick: (p: Located) => void;
+	clearPick: () => void;
 }) {
 	const region = Route.useParams().region;
+	const [query, setQuery] = useState("");
+
 	if (!people.length)
 		return (
-			<p className="surface-card px-3.5 py-3 text-[0.8125rem] text-muted-foreground">
-				No one's on the map yet. Players show up here while they play with live sync on: in game, open Guildie's
-				settings and choose <span className="text-foreground">Live, as you play</span>, with the Guildie app running.
-			</p>
+			<div className="surface-card flex flex-col gap-1.5 px-4 py-4 text-[0.8125rem] text-muted-foreground lg:absolute lg:inset-0">
+				<p className="font-medium text-foreground">No one on the map yet</p>
+				<p>
+					Players show up here while they play with live sync on: in game, open Guildie's settings and choose{" "}
+					<span className="text-foreground">Live, as you play</span>, with the Guildie app running.
+				</p>
+			</div>
 		);
+
+	const q = query.trim().toLowerCase();
+	const visible = q
+		? people.filter((p) => `${p.name} ${p.zone ?? ""} ${p.subzone ?? ""}`.toLowerCase().includes(q))
+		: people;
+	const onlineCount = now === null ? 0 : people.filter((p) => isOnline(p, now)).length;
+
 	return (
-		<ul className="surface-card divide-y divide-border/60 py-1 lg:absolute lg:inset-0 lg:overflow-x-hidden lg:overflow-y-auto">
-			{people.map((p) => {
-				const online = isOnline(p, now);
-				const on = picked === p.slug;
-				return (
-					<li
-						key={p.slug}
-						className={cn(
-							"group flex items-center transition-colors hover:bg-muted/50",
-							(on || hover === p.slug) && "bg-muted/50",
-							on && "bg-muted",
+		<div className="surface-card card-clip flex flex-col lg:absolute lg:inset-0">
+			<div className="flex flex-col gap-2 border-b border-border/60 px-3 py-2">
+				<div className="flex items-center justify-between gap-2">
+					<span className="num text-xs text-muted-foreground">
+						{onlineCount > 0 ? (
+							<>
+								<span className="font-medium text-foreground">{onlineCount} online</span>
+								{" · "}
+								{people.length} seen
+							</>
+						) : (
+							`${people.length} seen`
 						)}
-						onMouseEnter={() => setHover(p.slug)}
-						onMouseLeave={() => setHover(null)}
-					>
+					</span>
+					{picked && (
 						<button
 							type="button"
-							onClick={() => pick(p)}
-							aria-pressed={on}
-							title={p.spot ? "Show on the map" : "Not on a map (in a dungeon?)"}
-							className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-3 text-left text-[0.8125rem] outline-none focus-visible:bg-muted/50"
+							onClick={clearPick}
+							className="rounded-sm px-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						>
-							<CharacterAvatar url={p.avatarUrl} size={28} className="rounded-[6px]" />
-							<span className="min-w-0 flex-1">
-								<span className="flex items-center gap-1.5">
-									<ClassText classId={p.classId} className="truncate font-medium">
-										{p.name}
-									</ClassText>
-									<span className="num text-xs text-muted-foreground">{p.level}</span>
-								</span>
-								<span className="block truncate text-muted-foreground">{place(p) || "Somewhere"}</span>
-							</span>
-							<span
-								className={cn("shrink-0 text-xs", online ? "text-foreground" : "text-muted-foreground")}
-								title={now !== null ? new Date(p.at).toLocaleString() : undefined}
-							>
-								{now === null ? "" : online ? "Now" : ago(p.at, now)?.replace(/ ago$/, "")}
-							</span>
+							Clear
 						</button>
-						<Link
-							to="/c/$region/$slug"
-							params={{ region, slug: p.slug }}
-							aria-label={`${p.name}'s page`}
-							title={`${p.name}'s page`}
-							className="flex shrink-0 items-center self-stretch px-2.5 text-muted-foreground/60 hover:text-foreground"
+					)}
+				</div>
+				{people.length >= 8 && (
+					<SearchInput
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						placeholder="Filter by name or zone…"
+						aria-label="Filter guildmates on the map"
+						className="h-8 text-[0.8125rem]"
+					/>
+				)}
+			</div>
+
+			<div className="@container min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+				{visible.length === 0 ? (
+					<div className="flex flex-col items-start gap-2 px-3.5 py-4 text-[0.8125rem] text-muted-foreground">
+						<p>No guildmates match "{query.trim()}".</p>
+						<button
+							type="button"
+							onClick={() => setQuery("")}
+							className="text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						>
-							<HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.75} />
-						</Link>
-					</li>
-				);
-			})}
-		</ul>
+							Clear filter
+						</button>
+					</div>
+				) : (
+					<ul className="divide-y divide-border/60 py-1 @[40rem]:grid @[40rem]:grid-cols-2 @[40rem]:divide-y-0">
+						{visible.map((p) => {
+							const online = isOnline(p, now);
+							const on = picked === p.slug;
+							const timeLabel = now === null ? "" : online ? "Now" : ago(p.at, now)?.replace(/ ago$/, "");
+							const rowContent = (
+								<>
+									<CharacterAvatar url={p.avatarUrl} size={28} className="rounded-[6px]" />
+									<span className="min-w-0 flex-1">
+										<span className="flex items-center gap-1.5">
+											<ClassText classId={p.classId} className="truncate font-medium">
+												{p.name}
+											</ClassText>
+											<span className="num text-xs text-muted-foreground">{p.level}</span>
+										</span>
+										<span className="flex items-center gap-1 text-muted-foreground">
+											<span className="truncate">{place(p) || "Somewhere"}</span>
+											{!p.spot && <span className="shrink-0 text-muted-foreground/60">· Instance</span>}
+										</span>
+									</span>
+									<span
+										className={cn(
+											"num shrink-0 text-xs",
+											online ? "font-medium text-foreground" : "text-muted-foreground",
+										)}
+										title={now !== null ? new Date(p.at).toLocaleString() : undefined}
+									>
+										{timeLabel}
+									</span>
+								</>
+							);
+
+							return (
+								<li
+									key={p.slug}
+									className={cn(
+										"group flex min-w-0 items-center transition-colors hover:bg-hover @[40rem]:border-b @[40rem]:border-border/60 @[40rem]:odd:border-r",
+										hover === p.slug && !on && "bg-hover",
+										on && "bg-selected shadow-[inset_2px_0_0_var(--highlight)]",
+									)}
+									onMouseEnter={() => setHover(p.slug)}
+									onMouseLeave={() => setHover(null)}
+								>
+									{p.spot ? (
+										<>
+											<button
+												type="button"
+												onClick={() => pick(p)}
+												aria-pressed={on}
+												title="Show on the map"
+												className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-3 text-left text-[0.8125rem] outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:py-3"
+											>
+												{rowContent}
+											</button>
+											<Link
+												to="/c/$region/$slug"
+												params={{ region, slug: p.slug }}
+												aria-label={`${p.name}'s page`}
+												title={`${p.name}'s page`}
+												className="flex shrink-0 items-center self-stretch px-2.5 text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:px-3.5"
+											>
+												<HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.75} />
+											</Link>
+										</>
+									) : (
+										<Link
+											to="/c/$region/$slug"
+											params={{ region, slug: p.slug }}
+											title="In an instance — open character page"
+											className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pr-2.5 pl-3 text-left text-[0.8125rem] outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:py-3 pointer-coarse:pr-3.5"
+										>
+											{rowContent}
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												size={14}
+												strokeWidth={1.75}
+												className="shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
+											/>
+										</Link>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				)}
+			</div>
+		</div>
 	);
 }

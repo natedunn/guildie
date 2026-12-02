@@ -19,6 +19,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 - **Guildie:** On the guild map, the list of who's where fills the space beside the map.
 
+### Fixes
+
+- **Guildie:** The guild map fills the window height properly again on wide screens with the list beside it, and you can filter the list by name or zone or press Escape to clear a selection.
+
 ## 0.4.1
 
 ### Fixes
