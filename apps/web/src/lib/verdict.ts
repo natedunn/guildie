@@ -4,10 +4,17 @@ import type { VerdictKind } from "@convex/shared/upgrades";
 // upgrade (a clear gain by their stat weights), a possible
 // upgrade (the player decides), or plain armor for an empty slot.
 
-export function verdictLabel(kind: VerdictKind, at?: number) {
+export function verdictLabel(kind: VerdictKind, at?: number, level?: number) {
 	if (kind === "upgrade") return "Upgrade";
-	if (kind === "empty") return at ? `Empty slot, at lvl ${at}` : "Empty slot";
-	return at ? `Possible upgrade, at lvl ${at}` : "Possible upgrade";
+	const later = at ? `, ${levelsAway(at, level)}` : "";
+	return `${kind === "empty" ? "Empty slot" : "Possible upgrade"}${later}`;
+}
+
+/** How far off an item they can't wear yet is: "in 1 level", "in 4 levels" (else "at lvl 29"). */
+export function levelsAway(at: number, level?: number) {
+	const n = at - (level ?? at);
+	if (n <= 0) return `at lvl ${at}`;
+	return `in ${n} ${n === 1 ? "level" : "levels"}`;
 }
 
 /** What each verdict means, for a tooltip. */

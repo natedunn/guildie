@@ -495,7 +495,12 @@ local function rowsFor(tooltip, itemID, data, link)
     if okTracked and tracked then table.insert(rows, tracked) end
     -- Yours first: it's for you whether or not it can be traded (quest rewards, loot rolls).
     local okMine, mine = pcall(function() return item and ns.upgrades.mineRow(item, itemID, classColored) end)
-    if okMine and mine then table.insert(rows, mine) end
+    -- Your row says nothing about guildmates: with only that, still say why there's nobody else.
+    local mineOnly
+    if okMine and mine then
+        table.insert(rows, mine)
+        mineOnly = #rows
+    end
     local requests, ongoing = requestRows(itemID)
     for _, row in ipairs(requests) do table.insert(rows, row) end
     -- Waylaid Crates and Supplies: who can supply what they take (bound or not).
@@ -518,7 +523,7 @@ local function rowsFor(tooltip, itemID, data, link)
     if ok and upgrades then
         for _, row in ipairs(upgrades) do table.insert(rows, row) end
     end
-    if #rows == 0 and explainEmpty() then table.insert(rows, { left = emptyReason(binding) }) end
+    if (#rows == 0 or #rows == mineOnly) and explainEmpty() then table.insert(rows, { left = emptyReason(binding) }) end
     return rows
 end
 
