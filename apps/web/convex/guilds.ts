@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { characterAddons } from "./addons";
 import { pickProfile } from "./helper";
+import { type CharacterFields, pendingFromClaim } from "./pending";
 import { preferencesOf } from "./preferences";
 import { vRegion, vVisibility } from "./schema";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
@@ -163,19 +164,48 @@ export const get = query({
 	},
 });
 
+/** The viewer's own claim on this character, not on Blizzard's roster yet (pendingFromClaim); else null. */
+export async function pendingCharacter(ctx: QueryCtx, region: Doc<"guilds">["region"], slug: string) {
+	const userId = await getAuthUserId(ctx);
+	if (!userId) return null;
+	const claim = (
+		await ctx.db
+			.query("ownedCharacters")
+			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
+			.collect()
+	).find((c) => c.userId === userId);
+	return claim ? await pendingFromClaim(ctx, claim) : null;
+}
+
 export const character = query({
 	args: { region: vRegion, slug: v.string() },
 	handler: async (ctx, { region, slug }) => {
-		const character = await ctx.db
+		const row = await ctx.db
 			.query("characters")
 			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
 			.first();
-		if (!character) return null;
-		const guild = await ctx.db.get(character.guildId);
-		if (!guild) return null;
-		const viewer = await access(ctx, guild);
-		// Hidden by its player: no page, for them too.
-		if (!viewer.canView || character.hidden) return null;
+		let character: CharacterFields;
+		let guild: Doc<"guilds"> | null;
+		let isMember = false;
+		/** Not on Blizzard's guild roster yet: the guild the game says it's in (if any), and its rank there. */
+		let pending: { guildName?: string; rankName?: string } | null = null;
+		if (row) {
+			guild = await ctx.db.get(row.guildId);
+			if (!guild) return null;
+			const viewer = await access(ctx, guild);
+			// Hidden by its player: no page, for them too.
+			if (!viewer.canView || row.hidden) return null;
+			isMember = viewer.isMember;
+			const { _id, _creationTime, guildId, ...fields } = row;
+			character = fields;
+		} else {
+			const found = await pendingCharacter(ctx, region, slug);
+			if (!found) return null;
+			character = found.character;
+			// Linked only if the viewer could open it anyway.
+			guild = found.guild && (await access(ctx, found.guild)).canView ? found.guild : null;
+			pending = { guildName: found.guildName, rankName: found.rankName };
+		}
 		const profile = await pickProfile(ctx, character);
 		// The player who claimed it may have chosen its stat priority; only they can change it.
 		const claims = await ctx.db
@@ -220,7 +250,7 @@ export const character = query({
 			 */
 			addons: await characterAddons(ctx, mine?.userId ?? claims[0]?.userId, {
 				isOwner: mine !== undefined,
-				isMember: viewer.isMember,
+				isMember,
 			}),
 			talentLayouts: layouts
 				.map(({ specId, name, nodes }) => ({
@@ -230,7 +260,9 @@ export const character = query({
 					order: nodes.map((n) => TALENT_TREE_BY_ID.get(n.talentId)?.treeIndex).find((i) => i !== undefined) ?? specId,
 				}))
 				.sort((a, b) => a.order - b.order),
-			guild: { name: guild.name, slug: guild.slug, region: guild.region },
+			/** Null only while pending, when the game's guild isn't one Guildie has (or the viewer can't see). */
+			guild: guild && { name: guild.name, slug: guild.slug, region: guild.region },
+			pending,
 		};
 	},
 });

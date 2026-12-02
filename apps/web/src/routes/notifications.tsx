@@ -24,7 +24,8 @@ import { Page, PageHeader } from "@/components/page-header";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// Personal → Notifications: what happened to your requests, newest first
+// Personal → Notifications: what happened to your requests (and to your
+// characters on Blizzard's guild roster, convex/pending.ts), newest first
 // (convex/notifications.ts). Opening it reads them all; the ones that were
 // new keep their mark until you leave. The Windows app shows some as system
 // notifications, and the addon prints some in game at login.
@@ -54,7 +55,7 @@ function NotificationsPage() {
 
 	return (
 		<>
-			<PageHeader title="Notifications" description="What happened to your requests." />
+			<PageHeader title="Notifications" description="What happened to your requests and characters." />
 			<Page width="medium">
 				{rows.length === 0 ? (
 					<p className="text-[0.8125rem] text-muted-foreground">
@@ -108,6 +109,8 @@ const KIND_ICON: Record<NotificationKind, { icon: typeof Tick02Icon; tone: "done
 	craftDeclined: { icon: UnavailableIcon, tone: "off" },
 	craftWithdrawn: { icon: Cancel01Icon, tone: "off" },
 	craftBackedOut: { icon: Undo02Icon, tone: "off" },
+	rosterPending: { icon: Clock01Icon, tone: "plain" },
+	rosterJoined: { icon: Tick02Icon, tone: "done" },
 };
 
 const TONE = {
@@ -122,13 +125,8 @@ function NotificationRow({ n, isNew }: { n: Row; isNew: boolean }) {
 	const item = n.item;
 	const amount = item?.quantity;
 	const event = notificationEvent(n.kind, { since: !!n.since, mailed: n.mailed });
-	return (
-		<Link
-			to="/g/$region/$slug/requests"
-			params={{ region: n.guild.region, slug: n.guild.slug }}
-			search={{ view: n.view }}
-			className="group flex items-center gap-3 rounded-md py-2"
-		>
+	const content = (
+		<>
 			<span aria-hidden className={cn("size-1.5 flex-none rounded-full", isNew && "bg-highlight")} />
 			{isNew && <span className="sr-only">New: </span>}
 			<span className={cn("relative flex-none", n.since && "opacity-55")}>
@@ -150,7 +148,18 @@ function NotificationRow({ n, isNew }: { n: Row; isNew: boolean }) {
 				</span>
 			</span>
 			<span className="min-w-0 flex-1">
-				{item ? (
+				{n.character ? (
+					// One of your characters and Blizzard's guild roster: the character, then what happened.
+					<>
+						<span className="flex items-baseline gap-2">
+							<span className="min-w-0 flex-1 truncate text-sm font-semibold">
+								<ClassText classId={n.character.classId}>{n.character.name}</ClassText>
+							</span>
+							<span className="flex-none text-xs text-muted-foreground sm:hidden">{ago(n.at)}</span>
+						</span>
+						<span className="block truncate text-[0.8125rem] text-foreground/85 group-hover:underline">{event}</span>
+					</>
+				) : item ? (
 					<>
 						<span className="flex items-baseline gap-2">
 							<span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", n.since && "opacity-60")}>
@@ -178,6 +187,22 @@ function NotificationRow({ n, isNew }: { n: Row; isNew: boolean }) {
 			<span className="flex-none text-right text-xs text-muted-foreground max-sm:hidden">
 				{n.guild.name} · {ago(n.at)}
 			</span>
+		</>
+	);
+	const className = "group flex items-center gap-3 rounded-md py-2";
+	// Roster notifications lead to the character; the rest to the guild's requests.
+	return n.character ? (
+		<Link to="/c/$region/$slug" params={{ region: n.guild.region, slug: n.character.slug }} className={className}>
+			{content}
+		</Link>
+	) : (
+		<Link
+			to="/g/$region/$slug/requests"
+			params={{ region: n.guild.region, slug: n.guild.slug }}
+			search={{ view: n.view }}
+			className={className}
+		>
+			{content}
 		</Link>
 	);
 }

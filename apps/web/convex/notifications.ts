@@ -5,6 +5,7 @@ import { internalMutation, type MutationCtx, mutation, type QueryCtx, query } fr
 import {
 	CHANNELS,
 	GAME_WINDOW_MS,
+	isRosterKind,
 	KEEP_MS,
 	type NotificationKind,
 	notificationSince,
@@ -93,6 +94,35 @@ const recent = (ctx: QueryCtx, userId: Id<"users">) =>
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.order("desc");
 
+/**
+ * Tell a player about their own character and Blizzard's guild roster
+ * (pending.ts). "Pending" once per character and guild; "joined" only after a
+ * "pending", so adding a guild doesn't announce every claimed member.
+ */
+export async function notifyRoster(
+	ctx: MutationCtx,
+	userId: Id<"users">,
+	guild: Doc<"guilds">,
+	kind: "rosterPending" | "rosterJoined",
+	character: Actor,
+) {
+	const earlier = await recent(ctx, userId)
+		.filter((q) => q.eq(q.field("guildId"), guild._id))
+		.take(200);
+	const sent = (k: NotificationKind) => earlier.some((n) => n.kind === k && n.actor?.slug === character.slug);
+	if (sent(kind)) return;
+	if (kind === "rosterJoined" && !sent("rosterPending")) return;
+	await ctx.db.insert("notifications", {
+		userId,
+		guildId: guild._id,
+		kind,
+		actor: { name: character.name, slug: character.slug, classId: character.classId },
+		text: notificationText(kind, { name: guild.name }, character),
+		link: `/c/${guild.region}/${encodeURIComponent(character.slug)}`,
+		at: Date.now(),
+	});
+}
+
 /** The inbox: the latest 50, newest first, with the guild's name, the item and where the request stands now. */
 export const list = query({
 	args: {},
@@ -122,6 +152,8 @@ export const list = query({
 					actor: n.actor,
 					guild: { name: guild.name, region: guild.region, slug: guild.slug },
 					view: n.link.includes("view=help") ? ("help" as const) : ("mine" as const),
+					/** Roster kinds lead to the character, not the requests. */
+					character: isRosterKind(n.kind) ? n.actor : undefined,
 					at: n.at,
 					read: n.readAt !== undefined,
 					item: (n.requestId && things.get(n.requestId)) || null,

@@ -176,6 +176,7 @@ end
 --- Where this character stands: { state, changes, entry }. States: "nodata"
 --- (no GuildieData yet), "unknown" (Guildie has no entry for it), "current",
 --- "behind" (changes listed), "unverified" (old or incomplete comparison).
+--- An entry with `pending` isn't on Blizzard's guild roster yet (S.summary says so).
 function S.check(me, data, guid, name)
     if type(data) ~= "table" or not data.generatedAt then return { state = "nodata", changes = {} } end
     local entry = S.find(data, guid, name)
@@ -241,6 +242,11 @@ function S.summary(result, health, dirty)
             body = "Claim this character on guildie.club with the Guildie app running. It shows here after your next reload." }
     end
     if problem then return { tone = "problem", title = problem.title, body = problem.body, reload = true } end
+    -- Synced, but Blizzard's guild roster doesn't list it yet: the site waits for that.
+    if result.entry and result.entry.pending then
+        return { tone = "wait", title = "Waiting for Blizzard",
+            body = "Guildie has this character. It joins your guild's roster once Blizzard lists it there, which can take a while. Reload after that to finish." }
+    end
     if result.state == "current" then
         return { tone = "ok", title = "Up to date",
             body = live and "Guildie matches your character. Live sync sends new changes as you play."

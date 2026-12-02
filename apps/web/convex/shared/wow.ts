@@ -58,6 +58,27 @@ export const RACES: Record<number, string> = {
 	96: "Windshaper Skyborne",
 };
 
+// The game's race tokens (UnitRace) as Blizzard's ids. Classes: weights.ts CLASS_TOKENS.
+const RACE_TOKENS: Record<string, number> = {
+	Human: 1,
+	Orc: 2,
+	Dwarf: 3,
+	NightElf: 4,
+	Scourge: 5,
+	Tauren: 6,
+	Gnome: 7,
+	Troll: 8,
+};
+
+/**
+ * Skyborne is one token in game and two races at Blizzard. Horde ones are
+ * Windshaper (seen in rosters); Alliance isn't confirmed yet, so unknown.
+ */
+export function raceIdOfToken(token: string | undefined, faction: string | undefined) {
+	if (token === "Skyborne") return faction === "HORDE" ? 96 : undefined;
+	return token ? RACE_TOKENS[token] : undefined;
+}
+
 export const className = (id: number) => CLASSES[id]?.name ?? `Class ${id}`;
 export const raceName = (id: number) => RACES[id] ?? `Race ${id}`;
 

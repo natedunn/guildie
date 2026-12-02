@@ -2,7 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type QueryCtx, query } from "./_generated/server";
-import { access, itemRow } from "./guilds";
+import { access, itemRow, pendingCharacter } from "./guilds";
 import { pickProfile } from "./helper";
 import { heldUnlearned, learners, recipeItem, recipeItemsFor } from "./recipeItems";
 import { activeIn, membership } from "./requests";
@@ -72,11 +72,15 @@ export const characterProfessions = query({
 			.query("characters")
 			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
 			.first();
-		if (!character) return null;
-		const guild = await ctx.db.get(character.guildId);
-		if (!guild || !(await access(ctx, guild)).canView || character.hidden) return null;
+		if (character) {
+			const guild = await ctx.db.get(character.guildId);
+			if (!guild || !(await access(ctx, guild)).canView || character.hidden) return null;
+		}
+		// Not on Blizzard's roster yet: its player sees the game's (guilds.ts pendingCharacter).
+		const shown = character ?? (await pendingCharacter(ctx, region, slug))?.character;
+		if (!shown) return null;
 		const items = new Map<number, Doc<"items"> | null>();
-		const profile = await pickProfile(ctx, character);
+		const profile = await pickProfile(ctx, shown);
 		return await Promise.all(
 			profile.professions.map(async (p) => {
 				const recipes = [];
@@ -94,7 +98,7 @@ export const characterProfessions = query({
 					recipes,
 					/** Where the skill and the recipes came from (the game or Blizzard). */
 					source: profile.sources.professions,
-					recipesSource: p.recipesSource ?? { kind: "blizzard" as const, at: character.lastLoginAt },
+					recipesSource: p.recipesSource ?? { kind: "blizzard" as const, at: shown.lastLoginAt },
 				};
 			}),
 		);

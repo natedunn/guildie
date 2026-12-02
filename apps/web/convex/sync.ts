@@ -7,6 +7,7 @@ import { guildOfProfile } from "./claimRegions";
 import { blizzardWhen, noteClears, noteJoined, noteLevel, noteQuests } from "./feed";
 import { setOwner } from "./guilds";
 import { type ItemPreview, tooltipLines } from "./items";
+import { notifyRoster } from "./notifications";
 import { addBlizzardRecipes, blizzardPartTimes } from "./profile";
 import { isSampleGuild } from "./sample";
 import { vEquippedItem, vTalentTree } from "./schema";
@@ -166,6 +167,12 @@ export const applyRoster = internalMutation({
 					// New to the guild: the feed starts from here.
 					feedLevel: member.level,
 				});
+				// Its player saw it waiting for Blizzard (pending.ts): it's on the roster now.
+				const claims = await ctx.db
+					.query("ownedCharacters")
+					.withIndex("by_slug", (q) => q.eq("flavor", guild.flavor).eq("region", guild.region).eq("slug", member.slug))
+					.collect();
+				for (const claim of claims) await notifyRoster(ctx, claim.userId, guild, "rosterJoined", member);
 			}
 			const stale = force || !row?.profileSyncedAt || now - row.profileSyncedAt > PROFILE_TTL_MS;
 			// A character that leveled since the last sync may have a profile now.
