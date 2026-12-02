@@ -39,6 +39,7 @@ docs/addon.md first; this is the short version.
 | `Capture.lua`     | Gear (with tooltips), professions, weapon/armor skills, recipes, bags and bank, the quest log; modern API first, classic fallback |
 | `Upgrades.lua`    | Gear-upgrade suggestions, a port of `apps/web/convex/shared/upgrades.ts` (gear-and-weights skill)                                 |
 | `Live.lua`        | The character you're on, from the game, for the tooltips' "You" rows (`GuildieData.liveMine`)                                     |
+| `Peers.lua`       | Guildmates online share level, skills and gear over the guild addon channel (display only)                                        |
 | `Tooltip.lua`     | The lines added to item tooltips (requests, reagents, upgrades)                                                                   |
 | `UI.lua`          | `/guildie` window and minimap button                                                                                              |
 | `GuildieData.lua` | Placeholder; the app overwrites it per player                                                                                     |
