@@ -130,16 +130,16 @@ export const list = query({
 		const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
 		if (!userId) return null;
 		const rows = await recent(ctx, userId).take(50);
-		const guilds = new Map<Id<"guilds">, Doc<"guilds"> | null>();
-		for (const n of rows) if (!guilds.has(n.guildId)) guilds.set(n.guildId, await ctx.db.get(n.guildId));
-		const requests = new Map<Id<"requests">, Doc<"requests"> | null>();
-		const things = new Map<Id<"requests">, InboxItem | null>();
-		for (const n of rows) {
-			if (!n.requestId || requests.has(n.requestId)) continue;
-			const r = await ctx.db.get(n.requestId);
-			requests.set(n.requestId, r);
-			things.set(n.requestId, r ? await inboxItem(ctx, r) : null);
-		}
+		const guildIds = [...new Set(rows.map((n) => n.guildId))];
+		const requestIds = [...new Set(rows.flatMap((n) => (n.requestId ? [n.requestId] : [])))];
+		const [guildDocs, requestDocs] = await Promise.all([
+			Promise.all(guildIds.map((id) => ctx.db.get(id))),
+			Promise.all(requestIds.map((id) => ctx.db.get(id))),
+		]);
+		const guilds = new Map<Id<"guilds">, Doc<"guilds"> | null>(guildIds.map((id, i) => [id, guildDocs[i]]));
+		const requests = new Map<Id<"requests">, Doc<"requests"> | null>(requestIds.map((id, i) => [id, requestDocs[i]]));
+		const itemViews = await Promise.all(requestDocs.map((r) => (r ? inboxItem(ctx, r) : Promise.resolve(null))));
+		const things = new Map<Id<"requests">, InboxItem | null>(requestIds.map((id, i) => [id, itemViews[i]]));
 		return rows.flatMap((n) => {
 			const guild = guilds.get(n.guildId);
 			if (!guild) return [];

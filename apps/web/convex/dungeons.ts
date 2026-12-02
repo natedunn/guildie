@@ -144,9 +144,11 @@ async function dungeonQuests(ctx: QueryCtx, key: string, side: ReturnType<typeof
 		.query("dungeonQuests")
 		.withIndex("by_key", (q) => q.eq("key", key))
 		.unique();
+	const ids = row?.questIds ?? [];
+	const rows = await Promise.all(ids.map((id) => questRow(ctx, id)));
 	const out: (DungeonQuest & { minLevel?: number; level?: number })[] = [];
-	for (const id of row?.questIds ?? []) {
-		const q = await questRow(ctx, id);
+	for (const [i, id] of ids.entries()) {
+		const q = rows[i];
 		const quest =
 			q &&
 			withFacts({
@@ -188,25 +190,28 @@ async function membersOf(ctx: QueryCtx, region: Doc<"guilds">["region"], slug: s
 		.query("characters")
 		.withIndex("by_guild", (q) => q.eq("guildId", guild._id).eq("inRoster", true))
 		.collect();
-	const members: Member[] = [];
-	for (const c of characters) {
-		const profile = await pickProfile(ctx, c);
-		const completed = await ctx.db
-			.query("completedQuests")
-			.withIndex("by_character", (q) => q.eq("characterId", c._id))
-			.unique();
-		const done = mergeCompletedQuestIds(completed?.ids, profile.completedQuestIds);
-		members.push({
-			character: c,
-			mine: ownSlugs.has(c.slug),
-			quests: {
-				level: profile.level,
-				classId: c.classId,
-				inProgress: new Set((profile.quests ?? []).map((q) => q.id)),
-				completed: done ? new Set(done) : undefined,
-			},
-		});
-	}
+	const members: Member[] = await Promise.all(
+		characters.map(async (c) => {
+			const [profile, completed] = await Promise.all([
+				pickProfile(ctx, c),
+				ctx.db
+					.query("completedQuests")
+					.withIndex("by_character", (q) => q.eq("characterId", c._id))
+					.unique(),
+			]);
+			const done = mergeCompletedQuestIds(completed?.ids, profile.completedQuestIds);
+			return {
+				character: c,
+				mine: ownSlugs.has(c.slug),
+				quests: {
+					level: profile.level,
+					classId: c.classId,
+					inProgress: new Set((profile.quests ?? []).map((q) => q.id)),
+					completed: done ? new Set(done) : undefined,
+				},
+			};
+		}),
+	);
 	return { hidden: false as const, guild, members, side: sideOf(guild.faction) };
 }
 
@@ -233,9 +238,10 @@ export const guild = query({
 			available: [] as string[],
 			complete: [] as string[],
 		}));
+		const questsByDungeon = await Promise.all(DUNGEONS.map((d) => dungeonQuests(ctx, d.key, data.side)));
 		const dungeons = [];
-		for (const d of DUNGEONS) {
-			const quests = await dungeonQuests(ctx, d.key, data.side);
+		for (const [di, d] of DUNGEONS.entries()) {
+			const quests = questsByDungeon[di];
 			const groups = questGroups(quests);
 			const counts = { levelReady: 0, questReady: 0 };
 			for (const [i, m] of data.members.entries()) {

@@ -13,7 +13,7 @@ import { ItemHover, ItemIcon, QUALITY_COLORS } from "@/components/item";
 import { PageTabButton, PageTabs } from "@/components/page-tabs";
 import { type Learner, LearnerSummary } from "@/components/recipe-learners";
 import { buildIndex, indexEntry, queryWords, searchIndex } from "@/components/recipe-row";
-import { RetryingErrorPage } from "@/components/status-pages";
+import { PageLoading, RetryingErrorPage } from "@/components/status-pages";
 
 // Three tabs, by what a recipe makes (shared/craftGroups.ts): Gear (the
 // default), Enchants (?view=enchants) and Supplies (?view=supplies).
@@ -78,7 +78,7 @@ export const Route = createFileRoute("/g/$region/$slug/crafting")({
 });
 
 function CraftingLoading() {
-	return <p className="py-10 text-center text-sm text-muted-foreground">Loading the guild's recipes...</p>;
+	return <PageLoading label="Loading the guild's recipes…" />;
 }
 
 /** Nothing to list (members only, no recipes): a quiet card. */

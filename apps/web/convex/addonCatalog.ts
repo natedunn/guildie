@@ -22,12 +22,18 @@ const PER_REQUEST = 50;
 
 /** The catalog rows for these project IDs, by ID. */
 export async function catalogFor(ctx: QueryCtx, ids: Iterable<number>) {
+	const unique = [...new Set(ids)];
+	const docs = await Promise.all(
+		unique.map((curseId) =>
+			ctx.db
+				.query("addonCatalog")
+				.withIndex("by_curseId", (q) => q.eq("curseId", curseId))
+				.unique(),
+		),
+	);
 	const out = new Map<number, Doc<"addonCatalog">>();
-	for (const curseId of new Set(ids)) {
-		const row = await ctx.db
-			.query("addonCatalog")
-			.withIndex("by_curseId", (q) => q.eq("curseId", curseId))
-			.unique();
+	for (const [i, curseId] of unique.entries()) {
+		const row = docs[i];
 		if (row && !row.missing) out.set(curseId, row);
 	}
 	return out;
@@ -35,12 +41,18 @@ export async function catalogFor(ctx: QueryCtx, ids: Iterable<number>) {
 
 /** Folder (lowercase) → project for these addon folders, from addonFolders. */
 export async function foldersFor(ctx: QueryCtx, names: Iterable<string>) {
+	const unique = [...new Set([...names].map((n) => n.toLowerCase()))];
+	const docs = await Promise.all(
+		unique.map((folder) =>
+			ctx.db
+				.query("addonFolders")
+				.withIndex("by_folder", (q) => q.eq("folder", folder))
+				.unique(),
+		),
+	);
 	const out = new Map<string, number>();
-	for (const folder of new Set([...names].map((n) => n.toLowerCase()))) {
-		const row = await ctx.db
-			.query("addonFolders")
-			.withIndex("by_folder", (q) => q.eq("folder", folder))
-			.unique();
+	for (const [i, folder] of unique.entries()) {
+		const row = docs[i];
 		if (row) out.set(folder, row.curseId);
 	}
 	return out;
