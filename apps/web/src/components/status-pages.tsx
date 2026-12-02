@@ -36,6 +36,22 @@ export function PaneHero({
 	);
 }
 
+export function PageLoading({ label = "Loading…" }: { label?: string } = {}) {
+	return (
+		<div
+			role="status"
+			aria-live="polite"
+			className="flex min-h-[14rem] flex-col items-center justify-center gap-3 px-4 py-12 text-center"
+		>
+			<span
+				aria-hidden
+				className="size-5 rounded-full border-2 border-border-strong border-t-highlight/85 motion-safe:animate-spin"
+			/>
+			<p className="text-[0.8125rem] text-muted-foreground">{label}</p>
+		</div>
+	);
+}
+
 export function NotFoundPage() {
 	return (
 		<PaneHero pill="404" title="Nothing here" description="That page doesn't exist, or it moved.">
@@ -46,7 +62,57 @@ export function NotFoundPage() {
 	);
 }
 
+const CHUNK_RELOAD_KEY = "guildie:chunk-reload";
+const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+
+/** True when a dynamic route chunk failed to fetch (usually right after a new deploy). */
+function isChunkLoadError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return (
+		(error instanceof Error && error.name === "ChunkLoadError") ||
+		/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(
+			message,
+		)
+	);
+}
+
+/** Reload once after a stale-deploy chunk failure; returns true if a reload was triggered. */
+export function reloadOnceForStaleChunk(): boolean {
+	if (typeof window === "undefined") return false;
+	try {
+		const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? "0");
+		if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return false;
+		sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+		window.location.reload();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export function ErrorPage({ error }: ErrorComponentProps) {
+	const staleChunk = isChunkLoadError(error);
+	useEffect(() => {
+		if (staleChunk) reloadOnceForStaleChunk();
+	}, [staleChunk]);
+	if (staleChunk) {
+		return (
+			<PaneHero
+				pill="Updated"
+				title="Guildie was updated"
+				description="Reload to pick up the latest version and open this page."
+			>
+				<div className="mt-6 flex gap-2">
+					<Button size="lg" onClick={() => window.location.reload()}>
+						Reload
+					</Button>
+					<Button size="lg" variant="outline" render={<Link to="/" />}>
+						Back to Guildie
+					</Button>
+				</div>
+			</PaneHero>
+		);
+	}
 	return (
 		<PaneHero pill="Error" title="Something broke" description="Guildie hit a problem loading this page.">
 			<p className="mt-4 max-w-md rounded-md border border-border bg-well px-3 py-2 text-left font-mono text-xs break-words text-muted-foreground">

@@ -102,15 +102,23 @@ export const forGuild = query({
 			.withIndex("by_guild", (q) => q.eq("guildId", guild._id))
 			.order("desc")
 			.take(500);
-		const users = new Map<Id<"users">, Doc<"users"> | null>();
+		const userIds = [...new Set(rows.map((r) => r.userId))];
+		const [userDocs, charDocs] = await Promise.all([
+			Promise.all(userIds.map((id) => ctx.db.get(id))),
+			Promise.all(
+				rows.map((row) =>
+					ctx.db
+						.query("characters")
+						.withIndex("by_slug", (q) => q.eq("flavor", row.flavor).eq("region", row.region).eq("slug", row.slug))
+						.first(),
+				),
+			),
+		]);
+		const users = new Map<Id<"users">, Doc<"users"> | null>(userIds.map((id, i) => [id, userDocs[i]]));
 		const people = [];
-		for (const row of rows) {
-			if (!users.has(row.userId)) users.set(row.userId, await ctx.db.get(row.userId));
+		for (const [i, row] of rows.entries()) {
 			if (users.get(row.userId)?.hideLocation) continue;
-			const c = await ctx.db
-				.query("characters")
-				.withIndex("by_slug", (q) => q.eq("flavor", row.flavor).eq("region", row.region).eq("slug", row.slug))
-				.first();
+			const c = charDocs[i];
 			if (!c?.inRoster || c.guildId !== guild._id) continue;
 			people.push({
 				slug: c.slug,

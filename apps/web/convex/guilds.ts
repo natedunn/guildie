@@ -22,12 +22,16 @@ export async function guildsOf(ctx: QueryCtx, userId: Id<"users">) {
 		.query("ownedCharacters")
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.collect();
+	const matched = await Promise.all(
+		owned.map((c) =>
+			ctx.db
+				.query("characters")
+				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+				.collect(),
+		),
+	);
 	const ids = new Set<Id<"guilds">>();
-	for (const c of owned) {
-		const rows = await ctx.db
-			.query("characters")
-			.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
-			.collect();
+	for (const rows of matched) {
 		for (const row of rows) if (row.inRoster) ids.add(row.guildId);
 	}
 	const guilds = await Promise.all([...ids].map((id) => ctx.db.get(id)));
@@ -110,10 +114,9 @@ export const get = query({
 		);
 		const prefs = await Promise.all(claimed.map((claim) => preferencesOf(ctx, claim)));
 		// The players who claimed them: BattleTags (members only) and mains.
-		const players = new Map<Id<"users">, Doc<"users"> | null>();
-		for (const claim of claimed) {
-			if (claim && !players.has(claim.userId)) players.set(claim.userId, await ctx.db.get(claim.userId));
-		}
+		const playerIds = [...new Set(claimed.flatMap((c) => (c ? [c.userId] : [])))];
+		const playerDocs = await Promise.all(playerIds.map((id) => ctx.db.get(id)));
+		const players = new Map<Id<"users">, Doc<"users"> | null>(playerIds.map((id, i) => [id, playerDocs[i]]));
 		const battletagOf = (userId: Id<"users">) => {
 			const user = players.get(userId);
 			return isMember && user && !user.hideBattletag ? user.battletag : undefined;
@@ -207,26 +210,36 @@ export const character = query({
 			guild = found.guild && (await access(ctx, found.guild)).canView ? found.guild : null;
 			pending = { guildName: found.guildName, rankName: found.rankName };
 		}
-		const profile = await pickProfile(ctx, character);
-		// The player who claimed it may have chosen its stat priority; only they can change it.
-		const claims = await ctx.db
-			.query("ownedCharacters")
-			.withIndex("by_slug", (q) => q.eq("flavor", character.flavor).eq("region", character.region).eq("slug", slug))
-			.collect();
-		const userId = await getAuthUserId(ctx);
+		const [profile, claims, userId, layouts] = await Promise.all([
+			pickProfile(ctx, character),
+			// The player who claimed it may have chosen its stat priority; only they can change it.
+			ctx.db
+				.query("ownedCharacters")
+				.withIndex("by_slug", (q) => q.eq("flavor", character.flavor).eq("region", character.region).eq("slug", slug))
+				.collect(),
+			getAuthUserId(ctx),
+			// All of the class's trees, so empty ones show too, in the game's order.
+			ctx.db
+				.query("talentLayouts")
+				.withIndex("by_classId", (q) => q.eq("classId", character.classId))
+				.collect(),
+		]);
 		const mine = userId ? claims.find((c) => c.userId === userId) : undefined;
-		const prefs = await preferencesOf(ctx, mine ?? claims[0]);
-		const equipment = await Promise.all(
-			(profile.equipment ?? []).map(async (item) => {
-				const known = await itemRow(ctx, item.itemId);
-				return { ...item, icon: known?.icon };
+		const ownerClaim = mine ?? claims[0];
+		const [prefs, equipment, addons, keybinds] = await Promise.all([
+			preferencesOf(ctx, ownerClaim),
+			Promise.all(
+				(profile.equipment ?? []).map(async (item) => {
+					const known = await itemRow(ctx, item.itemId);
+					return { ...item, icon: known?.icon };
+				}),
+			),
+			characterAddons(ctx, ownerClaim?.userId, {
+				isOwner: mine !== undefined,
+				isMember,
 			}),
-		);
-		// All of the class's trees, so empty ones show too, in the game's order.
-		const layouts = await ctx.db
-			.query("talentLayouts")
-			.withIndex("by_classId", (q) => q.eq("classId", character.classId))
-			.collect();
+			keybindsTab(ctx, ownerClaim, mine !== undefined),
+		]);
 		return {
 			character: {
 				...character,
@@ -249,15 +262,12 @@ export const character = query({
 			 * Its player's addons (account-wide), if they share them with this
 			 * viewer; for the player, always (with their choice). Null: no Addons tab.
 			 */
-			addons: await characterAddons(ctx, mine?.userId ?? claims[0]?.userId, {
-				isOwner: mine !== undefined,
-				isMember,
-			}),
+			addons,
 			/**
 			 * Whether the viewer gets a Keybinds tab (its player always; anyone
 			 * else if they're public), and whose they are. Null: no tab.
 			 */
-			keybinds: await keybindsTab(ctx, mine ?? claims[0], mine !== undefined),
+			keybinds,
 			talentLayouts: layouts
 				.map(({ specId, name, nodes }) => ({
 					specId,

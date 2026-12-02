@@ -1,7 +1,14 @@
 import { api } from "@convex/_generated/api";
 import { type ConvexQueryClient, convexQuery } from "@convex-dev/react-query";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from "@tanstack/react-router";
+import {
+	createRootRouteWithContext,
+	HeadContent,
+	Outlet,
+	Scripts,
+	useRouter,
+	useRouterState,
+} from "@tanstack/react-router";
 import { type ConvexReactClient, useConvexAuth } from "convex/react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { AppSidebar, AppTopBar } from "@/components/app-sidebar";
@@ -12,7 +19,7 @@ import { OmniSearch } from "@/components/omni-search";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getAuthToken } from "@/lib/convex-auth-start/functions";
 import { ConvexAuthStartProvider } from "@/lib/convex-auth-start/provider";
-import { readDesktopInfo } from "@/lib/desktop";
+import { parseDesktopUserAgent, readDesktopInfo } from "@/lib/desktop";
 import { defaultShareMeta } from "@/lib/share";
 import { useRouteShell } from "@/lib/shell";
 import { viewPrefsQuery } from "@/lib/view-prefs";
@@ -23,6 +30,7 @@ export type RouterContext = {
 	queryClient: QueryClient;
 	convexQueryClient: ConvexQueryClient;
 	token: string | null;
+	clientAuth: { read: (() => string | null) | null };
 };
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -31,11 +39,23 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 		const item = Number(search.item);
 		return Number.isInteger(item) && item > 0 ? { item } : {};
 	},
-	beforeLoad: async ({ context }) => {
-		const [token, desktop] = await Promise.all([getAuthToken(), readDesktopInfo()]);
-		// SSR queries run over HTTP; give them the request's identity.
-		if (token) context.convexQueryClient.serverHttpClient?.setAuth(token);
-		return { token, desktop };
+	beforeLoad: ({ context }) => {
+		// After hydration, read the live token ConvexAuthStartProvider already holds
+		// in memory and parse the user agent synchronously. Calling getAuthToken() on
+		// every client navigation, hover preload or search-param change would block
+		// on a Worker round-trip before any route loader or pending state can start.
+		if (typeof window !== "undefined" && context.clientAuth.read) {
+			return {
+				token: context.clientAuth.read(),
+				desktop: parseDesktopUserAgent(navigator.userAgent),
+			};
+		}
+		return (async () => {
+			const [token, desktop] = await Promise.all([getAuthToken(), readDesktopInfo()]);
+			// SSR queries run over HTTP; give them the request's identity.
+			if (token) context.convexQueryClient.serverHttpClient?.setAuth(token);
+			return { token, desktop };
+		})();
 	},
 	loader: async ({ context }) => {
 		await Promise.all([
@@ -93,7 +113,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-	const { convex, token } = Route.useRouteContext();
+	const { convex, token, clientAuth } = Route.useRouteContext();
 	// Pages that don't use the app shell (lib/shell.ts): the sign-in flow's
 	// card, and the landing page for signed-out visitors. The root loader has
 	// the viewer, so this is decided on the server too.
@@ -101,7 +121,7 @@ function RootComponent() {
 	const { data: viewer, isSuccess } = useQuery(convexQuery(api.users.viewer, {}));
 	const shell = routeShell === "landing" ? (isSuccess && !viewer ? "landing" : undefined) : routeShell;
 	return (
-		<ConvexAuthStartProvider client={convex} initialToken={token}>
+		<ConvexAuthStartProvider client={convex} initialToken={token} clientAuth={clientAuth}>
 			<TooltipProvider>
 				<AuthSync />
 				<DesktopBridge />
@@ -115,6 +135,7 @@ function RootComponent() {
 						<div className="app-main">
 							<AppTitleBar />
 							<AppTopBar />
+							<NavigationProgress />
 							<main id="content" data-scroll-restoration-id="content" className="app-content px-4 sm:px-6">
 								{/* The faint map and glow at the top of every page (app.css). */}
 								<div aria-hidden className="pane-backdrop" />
@@ -127,6 +148,17 @@ function RootComponent() {
 				)}
 			</TooltipProvider>
 		</ConvexAuthStartProvider>
+	);
+}
+
+/** Thin amber bar along the top edge of the content pane while a navigation is loading. */
+function NavigationProgress() {
+	const isLoading = useRouterState({ select: (s) => s.isLoading });
+	if (!isLoading) return null;
+	return (
+		<div aria-hidden className="app-nav-progress">
+			<span className="app-nav-progress-bar" />
+		</div>
 	);
 }
 

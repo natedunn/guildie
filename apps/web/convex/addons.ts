@@ -106,18 +106,28 @@ export const guild = query({
 			.withIndex("by_guild", (q) => q.eq("guildId", guild._id).eq("inRoster", true))
 			.collect();
 		// Each player's characters in this guild.
+		const claims = await Promise.all(
+			characters.map((c) =>
+				ctx.db
+					.query("ownedCharacters")
+					.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+					.first(),
+			),
+		);
 		const byUser = new Map<Id<"users">, Doc<"characters">[]>();
-		for (const c of characters) {
-			const claim = await ctx.db
-				.query("ownedCharacters")
-				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
-				.first();
+		for (const [i, c] of characters.entries()) {
+			const claim = claims[i];
 			if (!claim) continue;
 			byUser.set(claim.userId, [...(byUser.get(claim.userId) ?? []), c]);
 		}
+		const userEntries = [...byUser.entries()];
+		const [addonRows, viewerRow] = await Promise.all([
+			Promise.all(userEntries.map(([userId]) => addonRow(ctx, userId))),
+			viewerId ? addonRow(ctx, viewerId) : Promise.resolve(null),
+		]);
 		const people = [];
-		for (const [userId, theirs] of byUser) {
-			const row = await addonRow(ctx, userId);
+		for (const [i, [userId, theirs]] of userEntries.entries()) {
+			const row = addonRows[i];
 			if (!row?.list) continue;
 			if (!canSeeAddons(row.share, { isOwner: userId === viewerId, isMember })) continue;
 			const main = [...theirs].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name))[0];
@@ -134,7 +144,7 @@ export const guild = query({
 		return {
 			isMember,
 			/** Whether the viewer shares theirs (to point them at the setting). */
-			viewerShares: viewerId ? ((await addonRow(ctx, viewerId))?.share ?? "none") : null,
+			viewerShares: viewerId ? (viewerRow?.share ?? "none") : null,
 			people: people.map(({ list: _list, ...p }) => p),
 			addons,
 		};

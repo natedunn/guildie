@@ -219,10 +219,14 @@ export async function activeOf(ctx: Ctx, userId: Id<"users">) {
 	return lists.flat().filter((r) => live(r, now));
 }
 
-type ItemCache = Map<number, Doc<"items"> | null>;
-async function cachedItem(ctx: Ctx, items: ItemCache, itemId: number) {
-	if (!items.has(itemId)) items.set(itemId, await itemRow(ctx, itemId));
-	return items.get(itemId) ?? null;
+type ItemCache = Map<number, Promise<Doc<"items"> | null>>;
+function cachedItem(ctx: Ctx, items: ItemCache, itemId: number) {
+	let pending = items.get(itemId);
+	if (!pending) {
+		pending = itemRow(ctx, itemId);
+		items.set(itemId, pending);
+	}
+	return pending;
 }
 
 /** A request as the page shows it to `viewer`. */
@@ -342,23 +346,31 @@ export const list = query({
 		const member = await membership(ctx, guild);
 		if (!member) return { member: false as const };
 		const now = Date.now();
-		const known = new Set([...(await knownRecipes(ctx, member.characters)).values()].flatMap((s) => [...s]));
-		const professions = await professionIds(ctx, member.characters);
-		const rows = await activeIn(ctx, guild._id);
-		for (const status of ["done", "cancelled", "expired"] as const) {
-			const closed = await ctx.db
-				.query("requests")
-				.withIndex("by_user_status", (q) => q.eq("userId", member.userId).eq("status", status))
-				.order("desc")
-				.take(50);
-			rows.push(...closed.filter((r) => r.guildId === guild._id && now - (r.closedAt ?? 0) < RECENT_CLOSED_MS));
-		}
+		const [knownMap, professions, activeRows, closedLists] = await Promise.all([
+			knownRecipes(ctx, member.characters),
+			professionIds(ctx, member.characters),
+			activeIn(ctx, guild._id),
+			Promise.all(
+				(["done", "cancelled", "expired"] as const).map((status) =>
+					ctx.db
+						.query("requests")
+						.withIndex("by_user_status", (q) => q.eq("userId", member.userId).eq("status", status))
+						.order("desc")
+						.take(50),
+				),
+			),
+		]);
+		const known = new Set([...knownMap.values()].flatMap((s) => [...s]));
+		const rows = [
+			...activeRows,
+			...closedLists.flat().filter((r) => r.guildId === guild._id && now - (r.closedAt ?? 0) < RECENT_CLOSED_MS),
+		];
 		const items: ItemCache = new Map();
-		let scans: Doc<"inventories">[] | undefined;
-		const lazyScans = async () => (scans ??= await scansOf(ctx, member.userId));
-		const out = [];
-		for (const r of rows)
-			out.push(await view(ctx, r, { userId: member.userId, known, professions }, items, lazyScans, now));
+		let scansPromise: Promise<Doc<"inventories">[]> | undefined;
+		const lazyScans = () => (scansPromise ??= scansOf(ctx, member.userId));
+		const out = await Promise.all(
+			rows.map((r) => view(ctx, r, { userId: member.userId, known, professions }, items, lazyScans, now)),
+		);
 		out.sort((a, b) => b.fit - a.fit || b.lastActivityAt - a.lastActivityAt);
 		return {
 			member: true as const,
@@ -420,40 +432,59 @@ export const sidebar = query({
 		const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
 		if (!userId) return null;
 		const now = Date.now();
-		const mine = await activeOf(ctx, userId);
-		const owned = await ctx.db
-			.query("ownedCharacters")
-			.withIndex("by_user", (q) => q.eq("userId", userId))
-			.collect();
+		const [mine, owned, scans] = await Promise.all([
+			activeOf(ctx, userId),
+			ctx.db
+				.query("ownedCharacters")
+				.withIndex("by_user", (q) => q.eq("userId", userId))
+				.collect(),
+			scansOf(ctx, userId),
+		]);
+		const charRows = await Promise.all(
+			owned.map((c) =>
+				ctx.db
+					.query("characters")
+					.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+					.first(),
+			),
+		);
 		const byGuild = new Map<Id<"guilds">, Doc<"characters">[]>();
-		for (const c of owned) {
-			const row = await ctx.db
-				.query("characters")
-				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
-				.first();
+		for (const row of charRows) {
 			if (row?.inRoster) byGuild.set(row.guildId, [...(byGuild.get(row.guildId) ?? []), row]);
 		}
-		const scans = await scansOf(ctx, userId);
-		const guilds = [];
-		for (const [guildId, characters] of byGuild) {
-			const guild = await ctx.db.get(guildId);
-			if (!guild) continue;
-			const known = new Set([...(await knownRecipes(ctx, characters)).values()].flatMap((s) => [...s]));
-			let canHelp = 0;
-			for (const r of await activeIn(ctx, guildId)) {
-				// Crafts asked of you, waiting for an answer.
-				if (r.kind === "craft") {
-					if (r.ask?.userId === userId) canHelp++;
-					continue;
-				}
-				// Fixed amounts only: any Silk in your bags would light this up for weeks.
-				if (r.status !== "open" || r.userId === userId || r.ongoing) continue;
-				const recipe = r.recipeId !== undefined ? await recipeRow(ctx, r.recipeId) : null;
-				if (canHelpFromInventory(r, false, known, scans, recipe?.reagents)) canHelp++;
-			}
-			const stale = mine.filter((r) => r.guildId === guildId && isStale(r, now)).length;
-			guilds.push({ region: guild.region, slug: guild.slug, name: guild.name, canHelp, stale });
-		}
+		const guilds = (
+			await Promise.all(
+				[...byGuild.entries()].map(async ([guildId, characters]) => {
+					const [guild, knownMap, active] = await Promise.all([
+						ctx.db.get(guildId),
+						knownRecipes(ctx, characters),
+						activeIn(ctx, guildId),
+					]);
+					if (!guild) return null;
+					const known = new Set([...knownMap.values()].flatMap((s) => [...s]));
+					const candidates = active.filter(
+						(r) => r.kind !== "craft" && r.status === "open" && r.userId !== userId && !r.ongoing,
+					);
+					const recipeIds = [...new Set(candidates.flatMap((r) => (r.recipeId !== undefined ? [r.recipeId] : [])))];
+					const recipeDocs = await Promise.all(recipeIds.map((id) => recipeRow(ctx, id)));
+					const recipeMap = new Map(recipeIds.map((id, i) => [id, recipeDocs[i]]));
+					let canHelp = 0;
+					for (const r of active) {
+						// Crafts asked of you, waiting for an answer.
+						if (r.kind === "craft") {
+							if (r.ask?.userId === userId) canHelp++;
+							continue;
+						}
+						// Fixed amounts only: any Silk in your bags would light this up for weeks.
+						if (r.status !== "open" || r.userId === userId || r.ongoing) continue;
+						const recipe = r.recipeId !== undefined ? (recipeMap.get(r.recipeId) ?? null) : null;
+						if (canHelpFromInventory(r, false, known, scans, recipe?.reagents)) canHelp++;
+					}
+					const stale = mine.filter((r) => r.guildId === guildId && isStale(r, now)).length;
+					return { region: guild.region, slug: guild.slug, name: guild.name, canHelp, stale };
+				}),
+			)
+		).filter((g) => g !== null);
 		return { guilds };
 	},
 });
