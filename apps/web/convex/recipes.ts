@@ -178,6 +178,24 @@ export const forProgress = internalQuery({
 	},
 });
 
+/** Every recipe of these professions, with name, crafted item and reagents (liveMine.ts, for guildData). */
+export const ofProfessions = internalQuery({
+	args: { professions: v.array(v.string()) },
+	handler: async (ctx, { professions }) => {
+		const wanted = new Set(professions);
+		const all = await ctx.db.query("recipes").collect();
+		return all
+			.filter((r) => wanted.has(r.profession))
+			.map(({ recipeId, profession, name, craftedItemId, reagents }) => ({
+				recipeId,
+				profession,
+				name,
+				...(craftedItemId ? { craftedItemId } : {}),
+				reagents: reagents.map(({ itemId, quantity }) => ({ itemId, quantity })),
+			}));
+	},
+});
+
 /** Recipes that craft any of these items (waylaidUse.ts, for guildData). */
 export const makers = internalQuery({
 	args: { itemIds: v.array(v.number()) },

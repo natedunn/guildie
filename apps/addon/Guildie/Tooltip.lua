@@ -104,26 +104,49 @@ ns.skillText = skillText
 
 --- Your own characters' rows for a reagent (GuildieData.reagentUseMine,
 --- addon 0.25.0), by profession, unless "Show your characters on reagents"
---- is off: "You | ^^ 131" for the one you're on, "Ivar | ^ 112".
+--- is off: "You | ^^ 131" for the one you're on, "Ivar | ^ 112". Yours
+--- comes from the game when it can (Live.lua): your skill now and recipes
+--- learned since the last reload; the others are as Guildie last saw them.
+local function byColor(a, b)
+    return (ns.live.RANK[a.color] or 3) - (ns.live.RANK[b.color] or 3)
+end
+
 local function mineUse(itemID)
     local s = GuildieDB and GuildieDB.settings
     if s and s.showMineReagents == false then return {} end
     local data = GuildieData and type(GuildieData.reagentUseMine) == "table" and GuildieData.reagentUseMine
     local entry = data and data[itemID]
-    local out = {}
-    if type(entry) ~= "table" then return out end
     local me = UnitName("player")
-    for _, p in ipairs(entry) do
+    local users = {}
+    local order = {}
+    for _, p in ipairs(type(entry) == "table" and entry or {}) do
         if type(p) == "table" and p.name and type(p.users) == "table" then
-            local rows = {}
-            for _, user in ipairs(p.users) do
-                if user.name then
-                    local left = classColored(user.name == me and "You" or user.name, user.classId)
-                    table.insert(rows, { left = SUB .. left, right = skillText(user) })
+            users[p.name] = p.users
+            table.insert(order, p.name)
+        end
+    end
+    local ok, live = pcall(ns.live.reagentRows, itemID)
+    if ok and live then
+        for profession, row in pairs(live) do
+            if not users[profession] then
+                if row then
+                    users[profession] = {}
+                    table.insert(order, profession)
                 end
             end
-            if #rows > 0 then out[p.name] = rows end
+            if users[profession] then users[profession] = ns.live.place(users[profession], me, row, byColor) end
         end
+    end
+    local out = {}
+    for _, name in ipairs(order) do
+        local rows = {}
+        for _, user in ipairs(users[name]) do
+            if user.name then
+                local left = classColored(user.name == me and "You" or user.name, user.classId)
+                table.insert(rows, { left = SUB .. left, right = skillText(user) })
+            end
+        end
+        if #rows > 0 then out[name] = rows end
     end
     return out
 end
@@ -216,24 +239,46 @@ local function waylaidRows(itemID)
     local mineData = not (s and s.showMineReagents == false)
         and GuildieData and type(GuildieData.waylaidMine) == "table" and GuildieData.waylaidMine
     local mineEntry = mineData and mineData[itemID]
-    if type(entry) ~= "table" and type(mineEntry) ~= "table" then return {} end
     local me = UnitName("player")
     local function right(p, user)
         return p.how == "makes" and skillText(user) or tostring(user.skill or "?")
     end
     local key = function(p) return tostring(p.how) .. ":" .. tostring(p.name) end
-    local mine = {}
+    -- Yours, with the character you're on from the game when it can (Live.lua).
+    local lists = {}
     for _, p in ipairs(type(mineEntry) == "table" and mineEntry or {}) do
         if type(p) == "table" and p.name and type(p.users) == "table" then
-            local rows = {}
-            for _, user in ipairs(p.users) do
-                if user.name then
-                    local left = classColored(user.name == me and "You" or user.name, user.classId)
-                    table.insert(rows, { left = SUB .. left, right = right(p, user) })
-                end
-            end
-            if #rows > 0 then mine[key(p)] = { p = p, rows = rows } end
+            lists[key(p)] = { p = p, users = p.users }
         end
+    end
+    local ok, live = false, nil
+    if mineData then ok, live = pcall(ns.live.waylaidRows, itemID) end
+    if ok and live then
+        local better = function(a, b)
+            if (a.covers or 0) ~= (b.covers or 0) then return (b.covers or 0) - (a.covers or 0) end
+            local c = byColor(a, b)
+            if c ~= 0 then return c end
+            return (b.skill or 0) - (a.skill or 0)
+        end
+        for k, row in pairs(live) do
+            if not lists[k] and row then
+                local how, name = k:match("^(%a+):(.+)$")
+                lists[k] = { p = { how = how, name = name }, users = {} }
+            end
+            if lists[k] then lists[k].users = ns.live.place(lists[k].users, me, row, better) end
+        end
+    end
+    if type(entry) ~= "table" and not next(lists) then return {} end
+    local mine = {}
+    for k, l in pairs(lists) do
+        local rows = {}
+        for _, user in ipairs(l.users) do
+            if user.name then
+                local left = classColored(user.name == me and "You" or user.name, user.classId)
+                table.insert(rows, { left = SUB .. left, right = right(l.p, user) })
+            end
+        end
+        if #rows > 0 then mine[k] = { p = l.p, rows = rows } end
     end
     local rows, done = {}, {}
     local professions = type(entry) == "table" and type(entry.professions) == "table" and entry.professions or {}

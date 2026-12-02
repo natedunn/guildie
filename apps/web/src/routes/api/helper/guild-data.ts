@@ -6,7 +6,7 @@ import { bearerToken, convex, errorResponse, json } from "@/lib/helper-api";
 // GET /api/helper/guild-data (Bearer token): what the addon's tooltips show,
 // for the guilds the token's claimed characters are in.
 // -> { version, generatedAt, guilds, mine, reagents: { [itemId]: { name, users: [{ name, profession, recipes }] } }, recipes, ... }
-// `recipes.items`, `reagentUse`, `reagentUseMine`, `waylaid` and `waylaidMine` come out of Convex as pairs (objects there
+// `recipes.items`, `reagentUse`, `reagentUseMine`, `waylaid`, `waylaidMine` and `liveMine.waylaid` come out of Convex as pairs (objects there
 // are capped at 1,024 fields); the app and addon get them keyed by item id.
 export const Route = createFileRoute("/api/helper/guild-data")({
 	server: {
@@ -24,6 +24,7 @@ export const Route = createFileRoute("/api/helper/guild-data")({
 								reagentUseMine: Object.fromEntries(data.reagentUseMine),
 								waylaid: Object.fromEntries(data.waylaid),
 								waylaidMine: Object.fromEntries(data.waylaidMine),
+								liveMine: { ...data.liveMine, waylaid: Object.fromEntries(data.liveMine.waylaid) },
 							})
 						: json(401, { error: "Unknown or revoked token" });
 				} catch (error) {

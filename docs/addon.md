@@ -285,6 +285,23 @@ your last login or reload.
   `users`. The tooltip shows it whether or not the item is bound (Supplies
   are): it's who to ask for what goes in. Your characters follow "Show your
   characters on reagents".
+- `liveMine` (0.27.0, `convex/liveMine.ts`): what the addon needs to redo
+  `reagentUseMine` and `waylaidMine` for the character being played
+  (`Guildie/Live.lua`), so a skill-up or a recipe learned since the last
+  reload shows at once. Per profession of the player's characters, the
+  recipes that can still give one of them skill-ups (left out: grey at the
+  lowest skill Guildie has for them) or that make something a Waylaid item
+  takes, with name, crafted item, colors, the trainer's skill (`learn`) and
+  non-vendor reagents; per character, the ids of those Guildie knows they
+  know; per Waylaid item, the bundles each of their professions gathers (at
+  what skill) or makes (with which recipes). In game, the character you're
+  on gets its rows from its live skill (the last read of the skill list) and
+  the recipes Guildie knows plus those its profession windows showed (matched
+  by crafted item, then name, like `matchRecipes`) plus "You have learned..."
+  messages this session (`ERR_LEARN_RECIPE_S`, `ERR_LEARN_SPELL_S`). Same
+  rules as the server's. With no `liveMine`, a character it doesn't list, or
+  no skill read yet, the tooltip keeps Guildie's rows; your other characters
+  always show Guildie's.
 - The older `reagents` (until 0.23.0 addons are gone): guild members whose known recipes use it, most recipes
   first (top 8). Built from Blizzard's recipe catalog (`apps/web/convex/recipes.ts`,
   weekly) and each member's known recipes (with their profile, hourly), in

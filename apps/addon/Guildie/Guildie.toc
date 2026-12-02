@@ -19,4 +19,5 @@ Settings.lua
 Status.lua
 UI.lua
 Upgrades.lua
+Live.lua
 Tooltip.lua

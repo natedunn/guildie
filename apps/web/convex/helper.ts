@@ -17,6 +17,7 @@ import { type AddonView, addonView } from "./addonView";
 import { sha256 } from "./claims";
 import { noteLevel } from "./feed";
 import { storeTrainers } from "./learnLevels";
+import { type LiveMine, liveMine } from "./liveMine";
 import { forGame, notifyRoster, takeToasts as takeToastsFor } from "./notifications";
 import { pendingFromClaim } from "./pending";
 import { addRecipes, dropGoneRecipes, mergeProfile, type Profession } from "./profile";
@@ -738,6 +739,12 @@ export type GuildData = {
 	/** The same for the player's own claimed characters: only `users`. Pairs. */
 	waylaidMine: [number, { name: string; how: "makes" | "gathers"; of: number; users: WaylaidPerson[] }[]][];
 	/**
+	 * What the addon needs to redo the two above for the character being
+	 * played, from its live skill and the recipes it has seen (addon 0.27.0+;
+	 * older addons ignore it): liveMine.ts. Its `waylaid` is pairs too.
+	 */
+	liveMine: LiveMine;
+	/**
 	 * Gear-upgrade suggestions (addon 0.5.0+; older addons ignore it): the
 	 * rules and weights once (shared/upgrades.ts, shared/weights.ts), and each
 	 * active guildmate with the scores of what they wear.
@@ -989,6 +996,11 @@ export const guildData = action({
 				.map(({ name, how, of, users }) => ({ name, how, of, users }));
 			if (professions.length) waylaidMine.push([itemId, professions]);
 		}
+		// The same for the character being played, worked out in game (Live.lua).
+		const myCatalog = await ctx.runQuery(internal.recipes.ofProfessions, {
+			professions: [...new Set(base.myProfessions.flatMap((m) => m.professions.map((p) => p.name)))],
+		});
+		const live = liveMine(base.myProfessions, myCatalog, learnLevels);
 		const rules = upgradeRules();
 		return {
 			version: 1,
@@ -1002,6 +1014,7 @@ export const guildData = action({
 			reagentUseMine,
 			waylaid,
 			waylaidMine,
+			liveMine: live,
 			upgrades: {
 				version: 1,
 				rules: { ...rules, specs: { ...rules.specs, ...base.customSpecs } },
