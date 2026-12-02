@@ -89,7 +89,7 @@ docs/addon.md ("API").
 - There's no CurseForge/Wago release. The addon ships **inside the desktop
   app** (`electron-builder.yml` `extraResources`), which installs it and
   replaces older copies by `## Version`.
-- Bumping `## Version` is part of a release (maintainers), not of your PR.
+- Bumping `## Version` is part of a release, not of your PR: `pnpm release` bumps it when the addon changed since the last release.
   Players get it with the next app release.
 - **New files** (a new `.lua` in the `.toc`) need a full **game restart**,
   not just `/reload`; say so in the CHANGELOG line.

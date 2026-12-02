@@ -39,32 +39,37 @@ const HOUSE_LIST_TTL_MS = 24 * 3600_000;
 
 /**
  * One GET from Forever AH; ConvexErrors the player can read when it fails.
- * It answers 503 now and then for a few seconds, so a timeout or a 5xx is
- * tried once more after a second.
+ * It's free and asks for about one request a second, so this never piles on:
+ * an answer can take 10s or more when it isn't in Forever AH's own cache, so
+ * it gets 30s, and a request that timed out isn't sent again (Forever AH
+ * would still be working on the first). Only a 502-504, which it answers for
+ * a few seconds now and then, is tried once more, after two seconds.
  */
 export async function sourceGet<T>(path: string, retry = true): Promise<T> {
+	const started = Date.now();
 	let res: Response;
 	try {
 		res = await fetch(`${SOURCE}${path}`, {
 			headers: { Accept: "application/json", "User-Agent": "Guildie" },
-			signal: AbortSignal.timeout(10_000),
+			signal: AbortSignal.timeout(30_000),
 		});
-	} catch {
-		if (retry) return await again<T>(path);
+	} catch (err) {
+		console.error("forever-ah", path, `failed after ${Date.now() - started}ms`, String(err));
 		throw new ConvexError("Auction prices are unreachable right now. Try again in a minute.");
 	}
-	if (res.status === 429) throw new ConvexError("Auction prices are busy right now. Try again in a minute.");
-	if (res.status >= 500 && retry) return await again<T>(path);
+	if (res.status === 429) {
+		console.error("forever-ah", path, 429);
+		throw new ConvexError("Auction prices are busy right now. Try again in a minute.");
+	}
+	if (res.status >= 502 && res.status <= 504 && retry) {
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+		return await sourceGet<T>(path, false);
+	}
 	if (!res.ok) {
 		console.error("forever-ah", path, res.status, await res.text().catch(() => ""));
 		throw new ConvexError("Auction prices are unavailable right now. Try again in a minute.");
 	}
 	return (await res.json()) as T;
-}
-
-async function again<T>(path: string) {
-	await new Promise((resolve) => setTimeout(resolve, 1000));
-	return await sourceGet<T>(path, false);
 }
 
 const vHouseIds = v.array(v.number());
@@ -216,27 +221,26 @@ export async function ensurePrices(ctx: ActionCtx, region: Region, houseIds: num
 	if (!ids.length || !houseIds.length) return;
 	const rows: Doc<"auctionPrices">[] = await ctx.runQuery(internal.auctions.cached, { region, houseIds, itemIds: ids });
 	const fresh = new Set(rows.filter((r) => !isStale(r.fetchedAt, Date.now())).map((r) => `${r.houseId}:${r.itemId}`));
-	await Promise.all(
-		houseIds.map(async (houseId) => {
-			const due = ids.filter((id) => !fresh.has(`${houseId}:${id}`));
-			if (!due.length) return;
-			const key = await keyOf(ctx, region, houseId);
-			for (let i = 0; i < due.length; i += MAX_IDS) {
-				const chunk = due.slice(i, i + MAX_IDS);
-				const body = await sourceGet<{ rows?: MarketRow[] }>(
-					`/houses/${key}/market?ids=${chunk.join(",")}&limit=${MAX_IDS}`,
-				);
-				const prices = (body.rows ?? []).map(priceFromRow).filter((p): p is Price => !!p);
-				const got = new Set(prices.map((p) => p.itemId));
-				await ctx.runMutation(internal.auctions.store, {
-					region,
-					houseId,
-					prices: prices.filter((p) => chunk.includes(p.itemId)).map(stored),
-					unlisted: chunk.filter((id) => !got.has(id)),
-				});
-			}
-		}),
-	);
+	// One request at a time, to go easy on Forever AH.
+	for (const houseId of houseIds) {
+		const due = ids.filter((id) => !fresh.has(`${houseId}:${id}`));
+		if (!due.length) continue;
+		const key = await keyOf(ctx, region, houseId);
+		for (let i = 0; i < due.length; i += MAX_IDS) {
+			const chunk = due.slice(i, i + MAX_IDS);
+			const body = await sourceGet<{ rows?: MarketRow[] }>(
+				`/houses/${key}/market?ids=${chunk.join(",")}&limit=${MAX_IDS}`,
+			);
+			const prices = (body.rows ?? []).map(priceFromRow).filter((p): p is Price => !!p);
+			const got = new Set(prices.map((p) => p.itemId));
+			await ctx.runMutation(internal.auctions.store, {
+				region,
+				houseId,
+				prices: prices.filter((p) => chunk.includes(p.itemId)).map(stored),
+				unlisted: chunk.filter((id) => !got.has(id)),
+			});
+		}
+	}
 }
 
 export const ensure = internalAction({

@@ -2,6 +2,8 @@
 // Cut a release of the Guildie app: `pnpm release 0.3.6` (add `--push` to
 // push it). Turns CHANGELOG.md's "## Unreleased" into "## 0.3.6", bumps
 // apps/desktop/package.json, commits "Release 0.3.6" and tags desktop-v0.3.6.
+// When the addon changed since the last release but its `## Version` didn't,
+// it bumps that too (the app only replaces players' copies by that version).
 // Pushing the tag runs .github/workflows/desktop-release.yml, which builds the
 // installer and publishes it as the GitHub release installed apps update from.
 //
@@ -48,6 +50,24 @@ const next = changelog.indexOf("\n## ", bodyStart);
 const body = changelog.slice(bodyStart, next === -1 ? undefined : next + 1);
 if (!/^- /m.test(body)) fail("'## Unreleased' has no entries; add what changed first");
 
+// The app installs its bundled addon only over an older `## Version`, so addon
+// changes under the same version never reach players (0.4.0 shipped that way).
+const tocPath = "apps/addon/Guildie/Guildie.toc";
+const tocVersion = (text) => text.match(/^## Version:\s*(\S+)/m)?.[1];
+const lastTag = git("describe", "--tags", "--abbrev=0", "--match", "desktop-v*");
+const toc = readFileSync(join(root, tocPath), "utf8");
+const addonBefore = tocVersion(git("show", `${lastTag}:${tocPath}`));
+const addonNow = tocVersion(toc);
+const addonChanged = git("diff", "--name-only", lastTag, "HEAD", "--", "apps/addon/Guildie") !== "";
+let addonBump;
+if (addonChanged && addonNow === addonBefore) {
+	if (!addonNow) fail(`${tocPath} has no '## Version'`);
+	const [major, minor] = parts(addonNow);
+	addonBump = `${major}.${minor + 1}.0`;
+	writeFileSync(join(root, tocPath), toc.replace(/^(## Version:\s*)\S+/m, `$1${addonBump}`));
+	console.log(`The addon changed since ${lastTag}: its version goes from ${addonNow} to ${addonBump}.`);
+}
+
 writeFileSync(
 	changelogPath,
 	`${changelog.slice(0, bodyStart)}\n## ${version}\n${body.replace(/^\n*/, "\n")}${next === -1 ? "" : changelog.slice(next + 1)}`,
@@ -55,7 +75,7 @@ writeFileSync(
 pkg.version = version;
 writeFileSync(pkgPath, `${JSON.stringify(pkg, null, "\t")}\n`);
 
-git("add", "CHANGELOG.md", "apps/desktop/package.json");
+git("add", "CHANGELOG.md", "apps/desktop/package.json", ...(addonBump ? [tocPath] : []));
 git("commit", "-m", `Release ${version}`);
 git("tag", `desktop-v${version}`);
 console.log(`Committed "Release ${version}" and tagged desktop-v${version}.`);

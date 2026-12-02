@@ -23,7 +23,7 @@ export const WORLD_MAPS: WorldMap[] = [
 	{
 		key: "azeroth",
 		name: "Azeroth",
-		art: "https://assets.guildie.club/maps/azeroth.webp",
+		art: "https://assets.guildie.club/maps/azeroth.webp?v=2",
 		width: 1503,
 		height: 1002,
 		places: {
@@ -34,7 +34,7 @@ export const WORLD_MAPS: WorldMap[] = [
 	{
 		key: "zephras-isle",
 		name: "Zephras Isle",
-		art: "https://assets.guildie.club/maps/zephras-isle.webp",
+		art: "https://assets.guildie.club/maps/zephras-isle.webp?v=2",
 		width: 1002,
 		height: 668,
 		places: { 2521: [0, 0, 1, 1] },
