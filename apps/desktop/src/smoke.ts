@@ -77,7 +77,7 @@ export async function runSmokeTest(
 		check(
 			"bridge has exactly the agreed functions",
 			security.keys ===
-				"addon,checkForUpdates,chooseWowFolder,getState,getStatus,isDesktop,onStatus,restartToUpdate,setLivePixels,setNotifyOption,setToken,signIn,signOut,uploadNow,version",
+				"addon,checkForUpdates,chooseWowFolder,getState,getStatus,isDesktop,onStatus,refreshCharacters,restartToUpdate,setLivePixels,setNotifyOption,setToken,signIn,signOut,uploadNow,version",
 			security.keys,
 		);
 		check('html[data-desktop="true"]', security.dataset === "true");

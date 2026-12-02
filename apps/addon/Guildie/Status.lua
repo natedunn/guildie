@@ -239,7 +239,7 @@ function S.summary(result, health, dirty)
             body = "Open the Guildie app and sign in, then reload to load your guild's data." }
     elseif result.state == "unknown" then
         return { tone = "info", title = "Not on Guildie yet",
-            body = "Claim this character on guildie.club with the Guildie app running. It shows here after your next reload." }
+            body = "Add it in the Guildie app: Settings, then Refresh my characters. It shows here after your next reload." }
     end
     if problem then return { tone = "problem", title = problem.title, body = problem.body, reload = true } end
     -- Synced, but Blizzard's guild roster doesn't list it yet: the site waits for that.

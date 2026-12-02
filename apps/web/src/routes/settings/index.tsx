@@ -266,12 +266,16 @@ function ClaimCharacters() {
 	const start = useMutation(api.claims.start);
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
-	// The claim is a trip to Battle.net that has to happen in the browser you signed in with.
-	if (useInDesktopApp()) {
+	const [inBrowser, setInBrowser] = useState(false);
+	const inApp = useInDesktopApp();
+	// The claim is a trip to Battle.net, which can't run in the app's window:
+	// newer apps open it in the player's browser (/claim/refresh).
+	const [canOpen, setCanOpen] = useState(false);
+	useEffect(() => setCanOpen(!!desktop()?.refreshCharacters), []);
+	if (inApp && !canOpen) {
 		return (
 			<p className="mt-4 text-[0.8125rem] text-muted-foreground">
-				Your characters refresh every time you sign in. To refresh them now, use "Refresh my characters" on guildie.club
-				in your browser.
+				To add a new character, open guildie.club in your browser, go to Settings and use "Refresh my characters".
 			</p>
 		);
 	}
@@ -284,7 +288,11 @@ function ClaimCharacters() {
 					setError(null);
 					setPending(true);
 					try {
-						await startClaim(start, "/settings");
+						if (inApp) {
+							await desktop()?.refreshCharacters?.();
+							setInBrowser(true);
+							setPending(false);
+						} else await startClaim(start, "/settings");
 					} catch (err) {
 						setPending(false);
 						setError(err instanceof ConvexError ? String(err.data) : "Couldn't start. Try again.");
@@ -293,6 +301,11 @@ function ClaimCharacters() {
 			>
 				{pending ? "Heading to Battle.net…" : "Refresh my characters"}
 			</Button>
+			{inBrowser && (
+				<p className="mt-2 text-[0.8125rem] text-muted-foreground">
+					Finish in your browser. Your characters update here once Battle.net has shared them.
+				</p>
+			)}
 			{error && <p className="mt-2 text-sm text-destructive">{error}</p>}
 		</div>
 	);
@@ -316,8 +329,8 @@ function UnclaimedCharacters() {
 		<div id="unclaimed" className="mt-8 scroll-mt-4">
 			<SectionTitle>The addon also saw</SectionTitle>
 			<p className="mt-1 text-[0.8125rem] text-muted-foreground">
-				Characters you played in game that aren't on your list above. If one is new, refresh your characters to add it.
-				If you deleted it, forget it, and Guildie stops asking about it.
+				Characters you played in game that aren't on your list above. If one is new, use "Refresh my characters" above
+				to add it. If you deleted it, forget it, and Guildie stops asking about it.
 			</p>
 			<div className="surface-card mt-3 overflow-hidden">
 				<Table>

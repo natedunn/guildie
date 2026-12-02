@@ -444,6 +444,13 @@ app.whenReady().then(async () => {
 		if (!fromSite(event)) throw new Error("Not allowed from this page.");
 		signIn();
 	});
+	// "Refresh my characters": the Battle.net hop has to happen in the player's
+	// browser too. The claim lands on their account, so the window updates by
+	// itself. A fixed page on this site; the page passes nothing.
+	ipcMain.handle(
+		"guildie:refresh-characters",
+		pageOnly(() => void shell.openExternal(`${origin}/claim/refresh`)),
+	);
 	const { update } = createTray({
 		open: () => showWindow(),
 		manageAddon: () => showWindow(`${origin}/addon`),

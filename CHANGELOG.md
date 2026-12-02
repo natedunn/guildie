@@ -17,6 +17,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ### Fixes
 
+- **App, Addon:** Played a new character that Guildie doesn't know yet? "Refresh my characters" now works in the Windows app too: it opens Battle.net in your browser, and the app picks up the new character by itself. The addon and the app's notice now say to do that, instead of telling you to claim it on guildie.club.
 - **Guildie:** Links to Guildie shared in Discord and elsewhere show the current preview image instead of an old one.
 - **Guildie, App, Addon:** A character you've claimed that Blizzard hasn't added to your guild's roster yet (new, or just joined) no longer leads to a "Nothing here" page. You see its page with what the Guildie app sent from the game, and a note that it joins the roster once Blizzard lists it. You get a notification when it's waiting and another when it's on the roster, and the addon's Status says "Waiting for Blizzard" instead of "Not on Guildie yet".
 
