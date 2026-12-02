@@ -5,14 +5,14 @@ import {
 	factionHouse,
 	HOUSES,
 	homesOf,
-	isStale,
+	housesToMirror,
 	money,
 	neutralHouse,
-	PRICE_TTL_MS,
 	parseRuleset,
 	pickHouses,
 	pickItem,
 	priceFromRow,
+	samePrice,
 } from "./shared/auctions.ts";
 
 test("every ruleset has an Alliance, a Horde and a Blackwater house, each house in one ruleset", () => {
@@ -109,11 +109,30 @@ test("money reads like the game's", () => {
 	assert.equal(money(123_456_789), "12,345g 67s 89c");
 });
 
-test("a price is fetched again once it's older than the TTL", () => {
-	const now = 10_000_000;
-	assert.ok(isStale(undefined, now));
-	assert.ok(!isStale(now - PRICE_TTL_MS + 1, now));
-	assert.ok(isStale(now - PRICE_TTL_MS - 1, now));
+test("houses to copy: each guild's faction house and its Blackwater, and what players looked at", () => {
+	const keys = housesToMirror(
+		[
+			{ region: "us", ruleset: "Normal", faction: "HORDE" },
+			{ region: "us", ruleset: "Normal", faction: "Horde" },
+			{ region: "eu", ruleset: "PvP" },
+			{ region: "us", faction: "ALLIANCE" },
+		],
+		["us:110"],
+	);
+	assert.deepEqual([...keys].sort(), ["eu:116", "us:110", "us:114", "us:117"]);
+});
+
+test("an unchanged price isn't written again; any change or a row that said none up is", () => {
+	const price = priceFromRow({
+		item: { item_id: 2589, name: "Linen Cloth", quality: "COMMON" },
+		current: { ts: "2026-12-02T19:00:00Z", min_unit: 10, p10_unit: 12, quantity: 400, listings: 30 },
+	});
+	assert.ok(price);
+	const row = { ...price, listed: true, asOf: 0 };
+	assert.ok(samePrice(row, price));
+	assert.ok(!samePrice({ ...row, quantity: 399 }, price));
+	assert.ok(!samePrice({ ...row, listed: false }, price));
+	assert.ok(!samePrice({ ...row, name: undefined }, price));
 });
 
 test("pickItem: an exact name wins over a lone loose match", () => {

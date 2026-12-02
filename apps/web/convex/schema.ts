@@ -620,9 +620,10 @@ export default defineSchema({
 		.index("by_professionId", ["professionId"]),
 
 	/**
-	 * Forever AH's number for each auction house (auctions.ts), which its
-	 * house URLs use instead of Blizzard's. Refreshed daily from its house
-	 * list. `houseId` is Blizzard's (shared/auctions.ts HOUSES).
+	 * Forever AH's number for each auction house (its house URLs use it
+	 * instead of Blizzard's `houseId`, shared/auctions.ts HOUSES), refreshed
+	 * from its house list, and how far Guildie's copy of the house has got
+	 * (auctionMirror.ts).
 	 */
 	auctionHouses: defineTable({
 		region: vRegion,
@@ -631,19 +632,28 @@ export default defineSchema({
 		/** When Forever AH last read this house from Blizzard (ms). */
 		lastSnapshot: v.optional(v.number()),
 		checkedAt: v.number(),
+		/** The snapshot Guildie's copy is of, once a whole copy is done (ms). */
+		mirroredSnapshot: v.optional(v.number()),
+		/** Items up for sale in that copy. */
+		listedCount: v.optional(v.number()),
+		/** Last time a player asked for this house when it isn't one of their guilds' (WANTED_MS). */
+		wantedAt: v.optional(v.number()),
 	}).index("by_house", ["region", "houseId"]),
 
 	/**
-	 * Cached auction prices, one row per item per house, fetched from
-	 * Forever AH when a page or AI tool asks and the row is older than
-	 * PRICE_TTL_MS (shared/auctions.ts). `listed: false` remembers that none
-	 * were up, so asking again waits too. Prices are copper per unit.
+	 * Guildie's copy of the auction houses players use: one row per item per
+	 * house, written by the mirror (auctionMirror.ts) only when the item's
+	 * numbers change. `listed: false` once it's no longer up. Prices are
+	 * copper per unit. Pages read only this.
 	 */
 	auctionPrices: defineTable({
 		region: vRegion,
 		houseId: v.number(),
 		itemId: v.number(),
 		listed: v.boolean(),
+		/** The item's name and quality as Forever AH gives them (for search and the list). */
+		name: v.optional(v.string()),
+		quality: v.optional(v.string()),
 		minUnit: v.optional(v.number()),
 		p10Unit: v.optional(v.number()),
 		medianUnit: v.optional(v.number()),
@@ -652,10 +662,40 @@ export default defineSchema({
 		marketValue: v.optional(v.number()),
 		changePct: v.optional(v.number()),
 		soldPerDay: v.optional(v.number()),
-		/** The house snapshot's time (ms), when listed. */
+		/** The house snapshot's time (ms) when these numbers last changed. */
 		asOf: v.optional(v.number()),
 		fetchedAt: v.number(),
-	}).index("by_house_item", ["region", "houseId", "itemId"]),
+	})
+		.index("by_house_item", ["region", "houseId", "itemId"])
+		.index("by_house_listings", ["region", "houseId", "listed", "listings"])
+		.index("by_house_median", ["region", "houseId", "listed", "medianUnit"])
+		.index("by_house_change", ["region", "houseId", "listed", "changePct"])
+		.index("by_house_name", ["region", "houseId", "listed", "name"])
+		.searchIndex("search_name", { searchField: "name", filterFields: ["region", "houseId", "listed"] }),
+
+	/** A copy of one house in progress: the snapshot, how far it's got, and which items were up. */
+	auctionRuns: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		snapshot: v.number(),
+		offset: v.number(),
+		/** Done reading: the items not seen are being marked as no longer up. */
+		sweeping: v.boolean(),
+		startedAt: v.number(),
+	}).index("by_house", ["region", "houseId"]),
+
+	/** The items up for sale in one page of a run (auctionRuns), up to MARKET_PAGE. */
+	auctionRunPages: defineTable({
+		runId: v.id("auctionRuns"),
+		itemIds: v.array(v.number()),
+	}).index("by_run", ["runId"]),
+
+	/** One row: until when the mirror's chain of steps holds the right to call Forever AH. */
+	auctionMirror: defineTable({
+		leaseUntil: v.number(),
+		/** Forever AH failures in a row; the chain waits RETRY_MS after each, and stops after MAX_FAILURES. */
+		failures: v.optional(v.number()),
+	}),
 
 	/**
 	 * Forever items we show: equipped gear, crafted items and reagents. Name,

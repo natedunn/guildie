@@ -16,7 +16,6 @@ import { PageTabButton, PageTabs } from "@/components/page-tabs";
 import { LearnerSummary } from "@/components/recipe-learners";
 import { TrackedCrafts } from "@/components/tracked-crafts";
 import { SearchInput } from "@/components/ui/search-input";
-import { useWarmAuctionPrices } from "@/lib/auctions";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -148,8 +147,6 @@ function Items({
 	};
 	const current = { character: selected, where: search.where };
 	const shown = filter(current);
-	// Auction prices for the tooltips, fetched ahead of the first hover.
-	useWarmAuctionPrices(shown.map((i) => i.itemId));
 	const listed = selected ? [selected] : characters;
 	const anyRead = listed.some((c) => c.bags || c.bank);
 	// One character: "Bags 37 · Bank 20" without the name.
