@@ -315,7 +315,7 @@ your last login or reload.
   Alchemy)", up to 8, then "+2 more". With "Say
   why tooltips have nothing" ticked in the `/guildie` window
   (`GuildieDB.settings.sayWhyEmpty`, on by default), an item with nothing
-  to show gets one row instead: "Soulbound, can't be traded" (or Binds when
+  to show (or only your own "You" row) gets one row more: "Soulbound, can't be traded" (or Binds when
   picked up, Quest Item), "No guildmates need this", or "No guild data yet
   (needs the Guildie app)".
 - Gear upgrades (addon 0.5.0): `upgrades` holds the rules and stat weights
@@ -328,12 +328,12 @@ your last login or reload.
   Soulbound), scores it for each of them the same way
   (`Guildie/Upgrades.lua`, a port of `convex/shared/upgrades.ts`; both run
   `apps/addon/tests/upgrade_vectors.json`) and adds a row each for up to 3 people:
-  "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)", "Miller | possible upgrade (lvl 24)",
+  "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)", "Miller | possible upgrade (in 2 lvls)",
   "Todd | possible upgrade (Enhancement, cloth)", "Skurg | empty slot (Arms)". Upgrade:
   15%+ better than what they wear there (and at least a point of their main
   stat), usable now, main spec, an armor type they want; what it gives
   up of their priority stats is noted ("upgrade (-3 Int)"). Possible upgrade: anything else 3%+ better,
-  their second spec, usable within 3 levels, or an armor type they don't
+  their second spec, usable within 5 levels, or an armor type they don't
   want. Empty slot: plain armor (no stats) for a slot they have nothing in. Nothing for items soulbound to
   you. The site's item panel lists the same, with why ("+6 Agility, +4
   Stamina over Embossed Leather Gloves"). About 20 KB of the file for a guild

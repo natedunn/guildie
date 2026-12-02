@@ -470,8 +470,8 @@ export const THRESHOLDS = {
 	upgrade: 0.15,
 	/** Smallest gain worth a "possible upgrade". */
 	maybe: 0.03,
-	/** Items they can use within this many levels are a "possible upgrade (lvl 24)". */
-	levelsAhead: 3,
+	/** Items they can use within this many levels are a "possible upgrade (in 2 lvls)". */
+	levelsAhead: 5,
 	/** Members not seen (last logout, or the addon's last read) for longer are skipped. */
 	activeDays: 14,
 	/** A tree needs this many points to count as a spec (fewer: DEFAULT_TREE). */

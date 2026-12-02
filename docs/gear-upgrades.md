@@ -1,7 +1,7 @@
 # Gear upgrade suggestions
 
 How Guildie decides that an item is an upgrade for a guildmate: the
-"Brisket | upgrade (Feral)" and "Miller | possible upgrade (lvl 24)" rows under Guildie
+"Brisket | upgrade (Feral)" and "Miller | possible upgrade (in 2 lvls)" rows under Guildie
 in the addon's item tooltips, and the "Upgrade for" list in the site's item panel.
 
 It's a best guess from stat weights and what each person wears, not a
@@ -52,10 +52,12 @@ An item is out if:
 - it's a weapon type their class has but doesn't use, unless they list it
   among their preferred weapon types (`unlessChosen`: a hunter's thrown
   weapons, which turn off Auto Shot and their shots), or
-- it needs a level more than **3** above theirs.
+- it needs a level more than **5** above theirs.
 
-If they can use it within 3 levels, it can only be a **Possible upgrade**, shown as
-"Possible upgrade, at lvl 24".
+If they can use it within 5 levels, it can only be a **Possible upgrade**, shown as
+"Possible upgrade, in 2 levels" (the addon: "possible upgrade (in 2 lvls)"). No
+further: what they wear now says less about what they'll want the further off
+the item is, and a wider window mostly tells guilds to bank gear.
 
 ### 3. Their spec
 
@@ -145,7 +147,7 @@ over an empty slot.
 | Verdict              | When                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Upgrade**          | Gain of 15% or more, usable now, main spec, and an armor type they want                                                               |
-| **Possible upgrade** | Anything else that gains 3% or more: a smaller gain, only their second spec, usable within 3 levels, or an armor type they don't want |
+| **Possible upgrade** | Anything else that gains 3% or more: a smaller gain, only their second spec, usable within 5 levels, or an armor type they don't want |
 | **Empty slot**       | Plain armor (no stats: white and grey items) for a slot they have nothing in                                                          |
 | Nothing              | Under 3%, or under 1 point; plain armor over anything they wear                                                                       |
 

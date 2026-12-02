@@ -1,6 +1,6 @@
 -- Gear-upgrade suggestions on item tooltips: which guildmates the hovered
 -- item might help (rows under Guildie: "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)",
--- "Miller | possible upgrade (lvl 24)").
+-- "Miller | possible upgrade (in 2 lvls)").
 -- A best guess from stat weights, not a sim.
 --
 -- The rules, the weights and each guildmate (level, spec, scores of what they
@@ -591,6 +591,13 @@ local STAT_SHORT = {
     ARMOR = "Armor",
 }
 
+--- How far off an item they can't wear yet is: "in 1 lvl", "in 4 lvls".
+function U.levelsAway(at, level)
+    local n = at - (level or at)
+    if n <= 0 then return "lvl " .. at end
+    return "in " .. n .. (n == 1 and " lvl" or " lvls")
+end
+
 --- What a verdict gives up of the priority stats, as notes: "-3 Int"; at most two.
 function U.lostNotes(v, notes)
     for i, l in ipairs(v.lost or {}) do
@@ -627,7 +634,7 @@ function U.forYou(item, itemID, m, rules)
         if spec then table.insert(notes, spec.name) end
     end
     if v.off and ARMOR_NAMES[v.off] then table.insert(notes, ARMOR_NAMES[v.off]) end
-    if v.at then table.insert(notes, "lvl " .. v.at) end
+    if v.at then table.insert(notes, U.levelsAway(v.at, m.level)) end
     U.lostNotes(v, notes)
     if #notes > 0 then text = text .. " (" .. table.concat(notes, ", ") .. ")" end
     return text
@@ -729,7 +736,7 @@ end
 
 --- Rows under the tooltip's Guildie header, one per person, upgrades first:
 --- { left = "Brisket", right = "upgrade (Feral)" }, { left = "Pip", right =
---- "possible upgrade (Str/Int/Agi)" }, { left = "Miller", right = "possible upgrade (lvl 24)" },
+--- "possible upgrade (Str/Int/Agi)" }, { left = "Miller", right = "possible upgrade (in 2 lvls)" },
 --- { left = "Todd", right = "possible upgrade (Enhancement, cloth)" }, { left = "Skurg",
 --- right = "empty slot (Arms)" }, or nil. `color(name, classId)` colors a name.
 function U.lines(item, itemID, color)
@@ -748,12 +755,12 @@ function U.lines(item, itemID, color)
     for _, p in ipairs(picks) do
         local v = p.verdict
         local spec = data.rules.specs[v.spec]
-        -- "(Feral)", "(lvl 24)", "(Restoration, lvl 24)" when it's for their second
+        -- "(Feral)", "(in 2 lvls)", "(Restoration, in 2 lvls)" when it's for their second
         -- spec, "(Enhancement, cloth)" for an armor type they don't want.
         local notes = {}
         if spec and (v.second or not v.at) then table.insert(notes, spec.name) end
         if v.off and ARMOR_NAMES[v.off] then table.insert(notes, ARMOR_NAMES[v.off]) end
-        if v.at then table.insert(notes, "lvl " .. v.at) end
+        if v.at then table.insert(notes, U.levelsAway(v.at, p.member.level)) end
         U.lostNotes(v, notes)
         local right = (LABELS[v.kind] or "possible upgrade") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
         -- Already in order (suggest): upgrades, then possible upgrades.
