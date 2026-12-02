@@ -130,18 +130,17 @@ function MapPage() {
 					))}
 				</TabsList>
 			</Tabs>
-			<div className="grid items-start gap-4 lg:min-h-80 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-stretch">
-				<div ref={mapRef} className="flex scroll-mt-4 flex-col gap-2">
-					{/* Wide screens: as big as fits this box, in the map's own shape. */}
-					<div className="lg:min-h-0 lg:flex-1 lg:[container-type:size]">
+			{/* Wide screens: this box is what's left of the pane. The map column is as wide as the map can be
+			    at this height (less the credit line), and the list takes the rest of the width. */}
+			<div
+				className="lg:min-h-80 lg:flex-1 lg:[container-type:size]"
+				style={{ "--ratio": world.width / world.height } as CSSProperties}
+			>
+				<div className="grid items-start gap-4 lg:h-full lg:grid-cols-[min(calc(100cqw-18rem),calc((100cqh-1.75rem)*var(--ratio)))_minmax(17rem,1fr)] lg:items-stretch">
+					<div ref={mapRef} className="scroll-mt-4 space-y-2">
 						<div
-							className="surface-card relative w-full overflow-hidden lg:w-[min(100cqw,calc(100cqh*var(--ratio)))]"
-							style={
-								{
-									aspectRatio: `${world.width} / ${world.height}`,
-									"--ratio": world.width / world.height,
-								} as CSSProperties
-							}
+							className="surface-card relative w-full overflow-hidden"
+							style={{ aspectRatio: `${world.width} / ${world.height}` }}
 						>
 							<img
 								src={world.art}
@@ -162,14 +161,14 @@ function MapPage() {
 								/>
 							))}
 						</div>
+						<p className="px-1 text-[0.6875rem] text-muted-foreground/70">
+							Map art from World of Warcraft, © Blizzard Entertainment.
+						</p>
 					</div>
-					<p className="px-1 text-[0.6875rem] text-muted-foreground/70">
-						Map art from World of Warcraft, © Blizzard Entertainment.
-					</p>
-				</div>
-				{/* Wide screens: the list is as tall as the map and scrolls inside it. */}
-				<div className="relative">
-					<People people={people} now={now} hover={hover} picked={picked} setHover={setHover} pick={pick} />
+					{/* Wide screens: the list is as tall as the map and scrolls inside it. */}
+					<div className="relative">
+						<People people={people} now={now} hover={hover} picked={picked} setHover={setHover} pick={pick} />
+					</div>
 				</div>
 			</div>
 		</div>
@@ -263,7 +262,7 @@ function People({
 			</p>
 		);
 	return (
-		<ul className="surface-card divide-y divide-border/60 py-1 lg:absolute lg:inset-0 lg:overflow-y-auto">
+		<ul className="surface-card divide-y divide-border/60 py-1 lg:absolute lg:inset-0 lg:overflow-x-hidden lg:overflow-y-auto">
 			{people.map((p) => {
 				const online = isOnline(p, now);
 				const on = picked === p.slug;
