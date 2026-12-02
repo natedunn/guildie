@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { api } from "@convex/_generated/api";
+import { buyPrice, factionHouse, houseCities, houseName, neutralHouse } from "@convex/shared/auctions";
 import type { Region } from "@convex/shared/wow";
 import { convexQuery } from "@convex-dev/react-query";
 import { Cancel01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
@@ -9,11 +10,14 @@ import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-ro
 import type { ReactNode } from "react";
 import { ClassText } from "@/components/class-name";
 import { ItemIcon, ItemTooltipBody, QUALITY_COLORS, wowheadItemUrl } from "@/components/item";
+import { Money } from "@/components/money";
 import { LearnerList } from "@/components/recipe-learners";
 import { RequestButton, RequestRow } from "@/components/requests";
 import { TrackButton } from "@/components/track-button";
 import { buttonVariants } from "@/components/ui/button";
 import { UpgradeWhy } from "@/components/upgrade-why";
+import { useAuctionPrices } from "@/lib/auctions";
+import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
 
@@ -107,6 +111,8 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 						<ItemTooltipBody item={{ itemId, name: item.name, quality: item.quality, tooltip: item.tooltip }} />
 					</div>
 				)}
+
+				<AuctionPrices itemId={itemId} name={item?.name} />
 
 				{data?.learn && data.guild && (
 					<Section title="Who can learn it">
@@ -329,6 +335,63 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 				</a>
 			</div>
 		</>
+	);
+}
+
+/**
+ * What it costs at the viewer's auction houses (their faction's and
+ * Blackwater), when Guildie knows where they trade; the Auction House page
+ * has the rest.
+ */
+function AuctionPrices({ itemId, name }: { itemId: number; name?: string }) {
+	const { data: homes } = useQuery(convexQuery(api.auctions.homes, {}));
+	const home = homes?.[0];
+	const houses = home ? [factionHouse(home.ruleset, home.faction), neutralHouse(home.ruleset)] : [];
+	const { data, error } = useAuctionPrices(
+		home?.region ?? "us",
+		houses.map((h) => h.id),
+		[itemId],
+		!!home,
+	);
+	if (!home) return null;
+	const rows = houses.map((h) => ({ house: h, price: data?.prices.find((p) => p.houseId === h.id) }));
+	if (!error && rows.every((r) => r.price && !r.price.listed)) return null;
+	return (
+		<Section title="Auction house">
+			<ul className="space-y-1.5 text-[13px]">
+				{rows.map(({ house, price }) => (
+					<li key={house.id} className="flex items-baseline justify-between gap-3">
+						<Link
+							to="/auction-house"
+							search={{ q: name, ruleset: house.ruleset, house: house.kind }}
+							className="min-w-0 truncate text-muted-foreground hover:text-foreground"
+							title={houseCities(house.kind)}
+						>
+							{houseName(house.kind)}
+						</Link>
+						{!price ? (
+							<span className="text-xs text-muted-foreground">{error ? "" : "Loading…"}</span>
+						) : !price.listed || price.minUnit === undefined ? (
+							<span className="text-xs text-muted-foreground">None up</span>
+						) : (
+							<span className="text-right">
+								<Money copper={buyPrice({ minUnit: price.minUnit, p10Unit: price.p10Unit })} />
+								<span className="text-xs text-muted-foreground">
+									{" "}
+									· <span className="num">{(price.quantity ?? 0).toLocaleString("en-US")}</span> up
+								</span>
+							</span>
+						)}
+					</li>
+				))}
+			</ul>
+			{error ? <p className="text-xs text-destructive">{error}</p> : null}
+			<p className="text-xs text-muted-foreground">
+				{home.ruleset}
+				{rows[0]?.price?.asOf ? `, as of ${ago(rows[0].price.asOf)}` : ""}. From Forever AH, using Blizzard's Battle.net
+				API.
+			</p>
+		</Section>
 	);
 }
 

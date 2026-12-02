@@ -11,6 +11,7 @@ import {
 	AnvilIcon,
 	Castle01Icon,
 	ChartBarLineIcon,
+	Coins01Icon,
 	ComputerIcon,
 	Database01Icon,
 	Folder01Icon,
@@ -116,6 +117,7 @@ const ICONS = {
 	ai: AiChat02Icon,
 	anvil: AnvilIcon,
 	castle: Castle01Icon,
+	coins: Coins01Icon,
 	chart: ChartBarLineIcon,
 	computer: ComputerIcon,
 	data: Database01Icon,
@@ -837,6 +839,18 @@ function useLocalResults(typed: string) {
 					visual: { kind: "icon", name: "scroll" },
 					nav: route("/quests"),
 					keywords: ["quest log", "objectives"],
+				},
+				true,
+			);
+			add(
+				{
+					id: "auction-house",
+					group: "pages",
+					title: "Auction house",
+					subtitle: "Prices at your auction houses",
+					visual: { kind: "icon", name: "coins" },
+					nav: route("/auction-house"),
+					keywords: ["ah", "prices", "market", "booty bay", "blackwater", "gold"],
 				},
 				true,
 			);

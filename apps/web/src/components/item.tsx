@@ -1,9 +1,13 @@
 import { api } from "@convex/_generated/api";
+import { buyPrice, factionHouse, houseName } from "@convex/shared/auctions";
+import { untradeable } from "@convex/shared/itemInfo";
 import { convexQuery } from "@convex-dev/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
+import { Money } from "@/components/money";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAuctionPrices, useHome } from "@/lib/auctions";
 import { cn } from "@/lib/utils";
 
 // Items as the game shows them: a square icon with a quality-colored edge,
@@ -113,9 +117,54 @@ export function ItemTooltipBody({ item }: { item: ItemLike }) {
  * The body for a hover whose page passed no lines (bags, reagents): loads
  * the item's own while the tooltip is open, showing the name meanwhile.
  */
-function HoverBody({ item }: { item: ItemLike }) {
+function HoverBody({ item, auction }: { item: ItemLike; auction?: { count: number } }) {
 	const { data } = useQuery({ ...convexQuery(api.items.tooltip, { itemId: item.itemId }), enabled: !item.tooltip });
-	return <ItemTooltipBody item={item.tooltip || !data ? item : { ...item, tooltip: data.tooltip }} />;
+	const lines = item.tooltip ?? data?.tooltip;
+	return (
+		<>
+			<ItemTooltipBody item={lines ? { ...item, tooltip: lines } : item} />
+			{/* Nobody can buy what can't be traded: no price for Soulbound, Binds when picked up or quest items. */}
+			{auction && lines && !untradeable(lines) ? <HoverPrice itemId={item.itemId} count={auction.count} /> : null}
+		</>
+	);
+}
+
+/**
+ * The price at the player's faction house, under the tooltip like the
+ * game's auction addons: each, and for the whole stack when there's more
+ * than one.
+ */
+function HoverPrice({ itemId, count }: { itemId: number; count: number }) {
+	const home = useHome();
+	const house = home ? factionHouse(home.ruleset, home.faction) : undefined;
+	const { data, error } = useAuctionPrices(home?.region ?? "us", house ? [house.id] : [], [itemId], !!house);
+	if (!house) return null;
+	const price = data?.prices.find((p) => p.houseId === house.id);
+	const each =
+		price?.listed && price.minUnit !== undefined
+			? buyPrice({ minUnit: price.minUnit, p10Unit: price.p10Unit })
+			: undefined;
+	const label = `Auction (${houseName(house.kind)})`;
+	return (
+		<div className="mt-1.5 space-y-0.5 border-t border-white/10 pt-1.5 text-[13px] leading-snug text-white">
+			<div className="flex justify-between gap-4">
+				<span>{label}</span>
+				{each !== undefined ? (
+					<Money copper={each} />
+				) : (
+					<span className="text-white/60">{error ? "Unavailable" : price ? "None up" : "Loading…"}</span>
+				)}
+			</div>
+			{each !== undefined && count > 1 ? (
+				<div className="flex justify-between gap-4">
+					<span>
+						{label} <span className="num">×{count}</span>
+					</span>
+					<Money copper={each * count} />
+				</div>
+			) : null}
+		</div>
+	);
 }
 
 /**
@@ -128,11 +177,14 @@ export function ItemHover({
 	children,
 	className,
 	side = "top",
+	auction,
 }: {
 	item: ItemLike;
 	children: ReactNode;
 	className?: string;
 	side?: "top" | "right" | "bottom" | "left";
+	/** Add the price at the player's faction house, for one and for `count`. */
+	auction?: { count: number };
 }) {
 	return (
 		<Tooltip>
@@ -148,7 +200,7 @@ export function ItemHover({
 				{children}
 			</TooltipTrigger>
 			<TooltipContent side={side} sideOffset={8} className="item-tooltip block max-w-none px-3 py-2">
-				<HoverBody item={item} />
+				<HoverBody item={item} auction={auction} />
 			</TooltipContent>
 		</Tooltip>
 	);

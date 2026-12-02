@@ -71,6 +71,7 @@ test("the tools offered follow what the player allowed", async () => {
 	};
 	const read = await listed({});
 	assert.ok(read.includes("my_quests") && read.includes("recipes") && read.includes("guild_addons"));
+	assert.ok(read.includes("auction_price") && read.includes("profession_cost"));
 	assert.ok(!read.includes("set_stat_priority") && !read.includes("create_request"));
 	const write = await listed({ canWrite: true });
 	assert.ok(write.includes("set_stat_priority") && !write.includes("create_request"));
