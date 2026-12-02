@@ -8,6 +8,7 @@
 //     setToken(token, account?): Promise<void>,   // after the user signs in
 //     signOut(): Promise<void>,                   // when the user signs out
 //     signIn(): Promise<void>,                    // sign in via the browser (see connection.ts pair)
+//     refreshCharacters(): Promise<void>,         // re-read the Battle.net character list, in the browser
 //     getStatus(): Promise<Status>,               // sync status, see connection.ts
 //     onStatus(cb): () => void,                   // ...and its changes
 //     addon: { info, install, uninstall({ savedData }), openFolder },  // the Addon page
@@ -27,6 +28,7 @@ if (isGuildieUrl(location.href)) {
 		setToken: (token: unknown, account?: unknown) => ipcRenderer.invoke("guildie:set-token", token, account),
 		signOut: () => ipcRenderer.invoke("guildie:sign-out"),
 		signIn: () => ipcRenderer.invoke("guildie:sign-in"),
+		refreshCharacters: () => ipcRenderer.invoke("guildie:refresh-characters"),
 		getStatus: () => ipcRenderer.invoke("guildie:get-status"),
 		addon: {
 			info: () => ipcRenderer.invoke("guildie:addon-info"),

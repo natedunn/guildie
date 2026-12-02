@@ -24,6 +24,7 @@ import { Route as AuthRefreshRouteImport } from './routes/auth/refresh'
 import { Route as AuthSigninRouteImport } from './routes/auth/signin'
 import { Route as AuthSignoutRouteImport } from './routes/auth/signout'
 import { Route as ClaimCallbackRouteImport } from './routes/claim/callback'
+import { Route as ClaimRefreshRouteImport } from './routes/claim/refresh'
 import { Route as ConnectAiRouteImport } from './routes/connect/ai'
 import { Route as DesktopSessionRouteImport } from './routes/desktop/session'
 import { Route as HelperConnectRouteImport } from './routes/helper/connect'
@@ -129,6 +130,11 @@ const AuthSignoutRoute = AuthSignoutRouteImport.update({
 const ClaimCallbackRoute = ClaimCallbackRouteImport.update({
   id: '/claim/callback',
   path: '/claim/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClaimRefreshRoute = ClaimRefreshRouteImport.update({
+  id: '/claim/refresh',
+  path: '/claim/refresh',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectAiRoute = ConnectAiRouteImport.update({
@@ -304,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
@@ -350,6 +357,7 @@ export interface FileRoutesByTo {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
@@ -397,6 +405,7 @@ export interface FileRoutesById {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
@@ -447,6 +456,7 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
@@ -493,6 +503,7 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
@@ -539,6 +550,7 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
@@ -588,6 +600,7 @@ export interface RootRouteChildren {
   AuthSigninRoute: typeof AuthSigninRoute
   AuthSignoutRoute: typeof AuthSignoutRoute
   ClaimCallbackRoute: typeof ClaimCallbackRoute
+  ClaimRefreshRoute: typeof ClaimRefreshRoute
   ConnectAiRoute: typeof ConnectAiRoute
   DesktopSessionRoute: typeof DesktopSessionRoute
   HelperConnectRoute: typeof HelperConnectRoute
@@ -706,6 +719,13 @@ declare module '@tanstack/react-router' {
       path: '/claim/callback'
       fullPath: '/claim/callback'
       preLoaderRoute: typeof ClaimCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/claim/refresh': {
+      id: '/claim/refresh'
+      path: '/claim/refresh'
+      fullPath: '/claim/refresh'
+      preLoaderRoute: typeof ClaimRefreshRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect/ai': {
@@ -1033,6 +1053,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthSigninRoute: AuthSigninRoute,
   AuthSignoutRoute: AuthSignoutRoute,
   ClaimCallbackRoute: ClaimCallbackRoute,
+  ClaimRefreshRoute: ClaimRefreshRoute,
   ConnectAiRoute: ConnectAiRoute,
   DesktopSessionRoute: DesktopSessionRoute,
   HelperConnectRoute: HelperConnectRoute,

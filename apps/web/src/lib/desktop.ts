@@ -19,6 +19,11 @@ export type GuildieDesktop = {
 	 * (/desktop/session). Missing in app builds before 0.2.
 	 */
 	signIn?(): Promise<void>;
+	/**
+	 * "Refresh my characters": opens /claim/refresh in the player's browser,
+	 * where the Battle.net hop can run (app versions after 0.3.50).
+	 */
+	refreshCharacters?(): Promise<void>;
 	/** Sync status, and its changes (app 0.2+). */
 	getStatus?(): Promise<DesktopStatus>;
 	onStatus?(callback: (status: DesktopStatus) => void): () => void;

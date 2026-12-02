@@ -182,6 +182,9 @@ window.guildieDesktop = {
 		addonVersion?: string; // the Guildie addon installed in that WoW folder
 	}>,
 	onStatus(callback: (status) => void): () => void, // returns unsubscribe
+	// Optional (apps newer than 0.3.50; check it exists): opens `<site>/claim/refresh` in
+	// the player's browser, which re-reads their Battle.net character list.
+	refreshCharacters?(): Promise<void>,
 };
 ```
 

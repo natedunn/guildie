@@ -137,7 +137,7 @@ export class Connection {
 				onUnmatched: (names) =>
 					this.onNotice(
 						"Guildie",
-						`Not on your Guildie characters yet: ${names.join(", ")}. Click to manage them.`,
+						`Not on your Guildie characters yet: ${names.join(", ")}. Click to refresh your characters.`,
 						`${this.origin}/settings#unclaimed`,
 					),
 			},
