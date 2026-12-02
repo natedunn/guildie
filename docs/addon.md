@@ -403,6 +403,33 @@ your last login or reload.
 - The file is generated as data literals only (`packages/sync/src/luaData.ts`,
   tested), since the game runs addon files as code.
 
+## Guildmates online (in game, 0.27.0)
+
+`Guildie/Peers.lua`: guildmates who are online with Guildie tell each other
+their level, profession skills and worn gear over the game's addon channel
+to the guild (`C_ChatInfo.SendAddonMessage`, prefix `Guildie`, channel
+`GUILD`), so tooltips move on without anyone reloading:
+
+- Recipe items: "requires lvl 125 (at lvl 90)" uses their skill now.
+- Gear suggestions judge what they wear now, at their level now (the same
+  scoring as "For you", `liveMember`), and count them as active.
+
+Messages: `S1|name|level|Prof=rank;...` (with `|h` at login: "send me
+yours"), and the gear in two parts, `G1|name|seq|part|parts|slot:id:enchant:suffix,...`.
+Sent at login (after the 5-second read settles, with a random delay), on
+changes at most every 10 seconds, and in answer to a login at most once a
+minute. Setting: "Share your level, skills and gear with guildmates in game"
+(on by default; off sends nothing).
+
+Display only, for the session: never saved or uploaded, since any guild
+member could send anything; each player's own upload stays what Guildie
+records. Refused: another channel, a name the game's sender doesn't start
+with (`Todd` from `Todd`, `Todd-...` or `Todd ...`), numbers out of range,
+professions not in `PROFESSIONS`. Levels and skills only replace Guildie's
+when higher; gear only once every part of one read is in. Not used yet:
+guildmates' rows on reagent and Waylaid tooltips (their colors need each
+recipe's levels per guildmate).
+
 ## Notifications
 
 What happened to a player's requests, written once with its text when it
@@ -756,6 +783,12 @@ apps' `my_keybinds`) unless they make them public on that tab
 - Keybinds: that Forever has `GetBinding`, `GetActionInfo` and
   `GetActionTexture` as modern clients do (file IDs for icons), the button
   frames' names and `action` fields, and `GetPetActionInfo`'s return shape.
+
+- 0.27.0: that Forever delivers addon messages to the guild
+  (`C_ChatInfo.SendAddonMessage`, `CHAT_MSG_ADDON`) and how it names the
+  sender (`Todd`, `Todd-Bonzalezz` or `Todd Bonzalezz`; Peers.lua takes
+  all three), its throttle, and the "You have learned..." messages Live.lua
+  reads (`ERR_LEARN_RECIPE_S`, `ERR_LEARN_SPELL_S`).
 
 - The addon list (payload 7): that `C_AddOns.GetAddOnInfo` and
   `IsAddOnLoaded` take an index in Forever, and that `GetNumAddOns` leaves

@@ -377,6 +377,8 @@ local function recipeRows(itemID)
     local me = UnitName and UnitName("player")
     for _, c in ipairs(type(data.crafters) == "table" and data.crafters or {}) do
         local skill = type(c.skills) == "table" and c.skills[profession]
+        -- Online with Guildie: their skill now (Peers.lua).
+        if skill and ns.peers then skill = ns.peers.skill(c.name, profession, skill) end
         if skill and c.name ~= me then
             local state
             if knows(c) then

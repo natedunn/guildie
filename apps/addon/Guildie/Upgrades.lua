@@ -747,7 +747,9 @@ function U.lines(item, itemID, color)
     local me = UnitName and UnitName("player")
     if me then skip[me] = true end
     local now = (GetServerTime and GetServerTime()) or time()
-    local picks = U.suggest(item, data.members, data.rules, { now = now, skip = skip, itemID = itemID, max = 3 })
+    -- Guildmates online with Guildie as they are now (Peers.lua), the rest as Guildie saw them.
+    local members = ns.peers and ns.peers.members(data.members, data.rules) or data.members
+    local picks = U.suggest(item, members, data.rules, { now = now, skip = skip, itemID = itemID, max = 3 })
     if #picks == 0 then return nil end
     local LABELS = { upgrade = "upgrade", maybe = "possible upgrade", empty = "empty slot" }
     local ARMOR_NAMES = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }

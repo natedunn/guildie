@@ -328,6 +328,8 @@ end)
 test("events in a burst read once", function()
     local state = lich()
     wow.load(state)
+    -- Sharing with guildmates (Peers.lua) waits on its own timer.
+    state.db.settings = { shareInGame = false }
     local timers = {}
     _G.C_Timer = { After = function(_, fn) table.insert(timers, fn) end }
     wow.fire("PLAYER_EQUIPMENT_CHANGED")

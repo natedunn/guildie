@@ -20,4 +20,5 @@ Status.lua
 UI.lua
 Upgrades.lua
 Live.lua
+Peers.lua
 Tooltip.lua
