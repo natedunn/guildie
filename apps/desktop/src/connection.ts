@@ -17,6 +17,7 @@ import {
 	SyncEngine,
 	savedLivePixelsEnabled,
 	savedVariablesAt,
+	toLocation,
 } from "@guildie/sync";
 import { app, net } from "electron";
 import { type CaptureConfig, LivePixels, type PixelStatus } from "./live-pixels.ts";
@@ -71,6 +72,12 @@ const NOTIFY_MS = 60_000;
  */
 const WOW_CLOSED_CHECK_MS = 5_000;
 const WOW_OPEN_CHECK_MS = 30_000;
+/**
+ * How often to send where the player is for the guild map (live sync only).
+ * Only a position read in the last LOCATION_FRESH_MS counts: WoW in front.
+ */
+const LOCATION_MS = 2 * 60_000;
+const LOCATION_FRESH_MS = 30_000;
 
 export class Connection {
 	/** The site's origin, which the token is kept under. */
@@ -98,6 +105,8 @@ export class Connection {
 	private readonly pixels: LivePixels | undefined;
 	private pixelStatus: PixelStatus | undefined;
 	private pixelsEnabled = false;
+	private liveRecord: { at: number; data: Record<string, unknown> } | undefined;
+	private lastLocation = 0;
 	private readonly automaticPixels: boolean;
 	private readonly listeners = new Set<(status: Status) => void>();
 	/** Notices for the user (shown as notifications by main; clicking opens `url` if given). */
@@ -153,6 +162,9 @@ export class Connection {
 					this.pixelStatus = state;
 					log(`Live pixels: ${state}`);
 					this.emit();
+				},
+				(data) => {
+					this.liveRecord = { at: Date.now(), data };
 				},
 			);
 	}
@@ -296,6 +308,7 @@ export class Connection {
 				this.lastNotifications = Date.now();
 				void this.checkNotifications();
 			}
+			this.sendLocation();
 			return this.sync.tick();
 		}
 		// Offline at start (or since): try the saved token again every minute.
@@ -303,6 +316,16 @@ export class Connection {
 			this.lastRetry = Date.now();
 			await this.verify().catch(() => undefined);
 		}
+	}
+
+	/** Where the player is, for the guild map: every LOCATION_MS while live sync reads the game. */
+	private sendLocation() {
+		const live = this.liveRecord;
+		if (!live || Date.now() - live.at > LOCATION_FRESH_MS || Date.now() - this.lastLocation < LOCATION_MS) return;
+		const location = toLocation(live.data);
+		if (!location) return;
+		this.lastLocation = Date.now();
+		this.api.location(location).catch((e: Error) => this.log(`Couldn't send location: ${e.message}`));
 	}
 
 	/** The site's notifications for this account, shown once each (notifications.ts on the site). */

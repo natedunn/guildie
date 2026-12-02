@@ -140,6 +140,8 @@ export default defineSchema({
 		name: v.optional(v.string()),
 		/** Don't show my BattleTag to guildmates on the roster (Account page). */
 		hideBattletag: v.optional(v.boolean()),
+		/** Don't show where my characters are on the guild map (Account page; locations.ts). */
+		hideLocation: v.optional(v.boolean()),
 		/**
 		 * The character the player marked as their main (Account page), if
 		 * any. Counts only while they still claim it; the roster marks it.
@@ -276,6 +278,31 @@ export default defineSchema({
 	 * to refresh or forget. `forgotten`: the player said it's gone (deleted, or
 	 * not theirs); uploads skip it quietly, and a claim still wins.
 	 */
+	/**
+	 * Where a character was last seen in game, for the guild map
+	 * (locations.ts): one row per character, rewritten every couple of
+	 * minutes while its player has live sync on in the Windows app. `map`,
+	 * `x`, `y`: the position on a world map (shared/worldMap.ts); unset in
+	 * dungeons. `guildId`: the character's guild when it was written.
+	 */
+	characterLocations: defineTable({
+		flavor: vFlavor,
+		region: vRegion,
+		slug: v.string(),
+		userId: v.id("users"),
+		guildId: v.optional(v.id("guilds")),
+		zone: v.optional(v.string()),
+		subzone: v.optional(v.string()),
+		map: v.optional(v.number()),
+		x: v.optional(v.number()),
+		y: v.optional(v.number()),
+		/** ms, server time. */
+		at: v.number(),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_guild", ["guildId", "at"])
+		.index("by_user", ["userId"]),
+
 	unclaimedCharacters: defineTable({
 		userId: v.id("users"),
 		/** From the in-game GUID; the same id Battle.net's account list has. */

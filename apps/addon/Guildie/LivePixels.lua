@@ -176,6 +176,40 @@ local function nextId()
     serial = serial + 1
     return session .. "-" .. serial
 end
+local function round4(value)
+    if type(value) ~= "number" or value ~= value then return nil end
+    return math.floor(value * 10000 + 0.5) / 10000
+end
+-- Where the guild map draws the player (Guildie's map page): the position on
+-- the continent's world map (Eastern Kingdoms, Kalimdor), or on the zone's
+-- own map when it hangs off the world directly (an island like Zephras Isle).
+-- Returns that map's id and x, y from 0 to 1; nothing in dungeons, which have
+-- no position.
+local function worldPosition(map, position)
+    if not (map and position and C_Map and C_Map.GetMapInfo) then return end
+    local target, info = map, read(C_Map.GetMapInfo, map)
+    for _ = 1, 8 do
+        if not info or info.mapType == 2 or not info.parentMapID or info.parentMapID == 0 then break end
+        local parent = read(C_Map.GetMapInfo, info.parentMapID)
+        if not parent or (parent.mapType or 0) < 2 then break end
+        target, info = info.parentMapID, parent
+    end
+    local x, y
+    if target == map then
+        local ok, px, py = pcall(position.GetXY, position)
+        if ok then x, y = px, py end
+    elseif C_Map.GetWorldPosFromMapPos and C_Map.GetMapPosFromWorldPos then
+        local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, position)
+        if not ok or not continent or not world then return end
+        local ok2, _, onMap = pcall(C_Map.GetMapPosFromWorldPos, continent, world, target)
+        if not ok2 or not onMap or not onMap.GetXY then return end
+        local ok3, px, py = pcall(onMap.GetXY, onMap)
+        if ok3 then x, y = px, py end
+    end
+    x, y = round4(publicValue(x)), round4(publicValue(y))
+    if not x or not y or x < 0 or x > 1 or y < 0 or y > 1 then return end
+    return target, x, y
+end
 local function liveState()
     local map = C_Map and read(C_Map.GetBestMapForUnit, "player")
     local position = map and C_Map and read(C_Map.GetPlayerMapPosition, map, "player")
@@ -184,12 +218,15 @@ local function liveState()
         local ok, px, py = pcall(position.GetXY, position)
         if ok then x, y = publicValue(px), publicValue(py) end
     end
+    local worldMap, wx, wy
+    if x and y then worldMap, wx, wy = worldPosition(map, position) end
     return json({version = 1, capturedAt = read(GetServerTime), guid = read(UnitGUID, "player"),
         health = read(UnitHealth, "player"), maxHealth = read(UnitHealthMax, "player"),
         power = read(UnitPower, "player"), maxPower = read(UnitPowerMax, "player"),
         powerType = read(UnitPowerType, "player"), xp = read(UnitXP, "player"),
         maxXp = read(UnitXPMax, "player"), zone = read(GetZoneText),
         subzone = read(GetSubZoneText), mapId = map, x = x, y = y,
+        worldMap = worldMap, wx = wx, wy = wy,
         combat = read(UnitAffectingCombat, "player"), dead = read(UnitIsDeadOrGhost, "player")})
 end
 local liveIndex = 1
@@ -364,6 +401,7 @@ applyOptions = function()
 end
 ns.livePixels = {
     get = options,
+    worldPosition = worldPosition,
     health = function()
         local now = read(GetTime) or 0
         local hasData = ns.current and ns.current() ~= nil

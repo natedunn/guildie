@@ -106,6 +106,7 @@ function Account() {
 			<section id="privacy" className="mt-10 scroll-mt-4">
 				<SectionTitle>Privacy</SectionTitle>
 				<BattletagSetting hidden={!!viewer.hideBattletag} />
+				<LocationSetting hidden={!!viewer.hideLocation} />
 				<AddonsSetting />
 			</section>
 
@@ -384,6 +385,23 @@ function BattletagSetting({ hidden }: { hidden: boolean }) {
 				<span className="block text-muted-foreground">
 					On Guildie, your guildmates can see your BattleTag on the roster next to each character you've claimed. People
 					outside your guilds never see it.
+				</span>
+			</span>
+		</label>
+	);
+}
+
+/** Whether guildmates see where my characters are on the guild map (convex/locations.ts). */
+function LocationSetting({ hidden }: { hidden: boolean }) {
+	const setHidden = useMutation(api.locations.setHidden);
+	return (
+		<label className="surface-card mt-3 flex items-start gap-3 px-3.5 py-3 text-[0.8125rem]">
+			<Switch className="mt-0.5" checked={hidden} onCheckedChange={(hide) => void setHidden({ hide })} />
+			<span>
+				Hide where I am from guildmates
+				<span className="block text-muted-foreground">
+					With live sync on in the Guildie app, your guildmates see your characters' zone and position on the guild's
+					map. Hiding it also forgets where you were.
 				</span>
 			</span>
 		</label>
