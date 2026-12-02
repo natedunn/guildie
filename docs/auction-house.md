@@ -31,8 +31,12 @@ Guildie shows prices carries that credit.
   `refresh` (`useAuctionPrices`, `src/lib/auctions.ts`). The page's list and
   search is `browse`, which also stores the prices it brings back and
   fetches unknown items' icons from Blizzard (`items.ensure`).
-- Forever AH answers 503 for a few seconds now and then; `sourceGet` waits a
-  second and tries once more. Cached prices keep showing while it's down.
+- Forever AH can take 10s or more to answer what isn't in its own cache
+  (a repeat comes back at once), so `sourceGet` waits up to 30s and never
+  sends a timed-out request again. It answers 502-504 for a few seconds now
+  and then; those are tried once more after two seconds. Requests go one
+  at a time (houses one after another). Cached prices keep showing while
+  it's down.
 
 "Each" prices are the 10th percentile (`buyPrice`): what buying a few
 would cost, so one cheap listing doesn't set the price.

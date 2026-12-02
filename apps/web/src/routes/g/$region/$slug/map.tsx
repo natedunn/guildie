@@ -109,7 +109,8 @@ function MapPage() {
 			mapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 	};
 	return (
-		<div className="space-y-4 pb-12">
+		// Wide screens: the page fills the pane and the map fits in what's left, so the pane doesn't scroll.
+		<div className="space-y-4 pb-12 lg:flex lg:flex-1 lg:flex-col lg:pb-6">
 			<p className="max-w-2xl text-[0.8125rem] text-muted-foreground">
 				Where everyone is in game, from players with live sync on in the Guildie app: it updates every couple of minutes
 				while they play.{" "}
@@ -129,29 +130,40 @@ function MapPage() {
 					))}
 				</TabsList>
 			</Tabs>
-			<div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-stretch">
-				<div ref={mapRef} className="surface-card scroll-mt-4 overflow-hidden p-2">
-					<div className="relative" style={{ aspectRatio: `${world.width} / ${world.height}` }}>
-						<img
-							src={world.art}
-							alt={`Map of ${world.name}`}
-							width={world.width}
-							height={world.height}
-							className="absolute inset-0 size-full rounded-[4px] select-none"
-							draggable={false}
-						/>
-						{dots.map((p) => (
-							<Dot
-								key={p.slug}
-								person={p}
-								now={now}
-								hovered={hover === p.slug}
-								picked={picked === p.slug}
-								onHover={(open) => setHover(open ? p.slug : null)}
+			<div className="grid items-start gap-4 lg:min-h-80 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-stretch">
+				<div ref={mapRef} className="flex scroll-mt-4 flex-col gap-2">
+					{/* Wide screens: as big as fits this box, in the map's own shape. */}
+					<div className="lg:min-h-0 lg:flex-1 lg:[container-type:size]">
+						<div
+							className="surface-card relative w-full overflow-hidden lg:w-[min(100cqw,calc(100cqh*var(--ratio)))]"
+							style={
+								{
+									aspectRatio: `${world.width} / ${world.height}`,
+									"--ratio": world.width / world.height,
+								} as CSSProperties
+							}
+						>
+							<img
+								src={world.art}
+								alt={`Map of ${world.name}`}
+								width={world.width}
+								height={world.height}
+								className="absolute inset-0 size-full select-none"
+								draggable={false}
 							/>
-						))}
+							{dots.map((p) => (
+								<Dot
+									key={p.slug}
+									person={p}
+									now={now}
+									hovered={hover === p.slug}
+									picked={picked === p.slug}
+									onHover={(open) => setHover(open ? p.slug : null)}
+								/>
+							))}
+						</div>
 					</div>
-					<p className="px-1 pt-2 text-[0.6875rem] text-muted-foreground/70">
+					<p className="px-1 text-[0.6875rem] text-muted-foreground/70">
 						Map art from World of Warcraft, © Blizzard Entertainment.
 					</p>
 				</div>
