@@ -620,6 +620,44 @@ export default defineSchema({
 		.index("by_professionId", ["professionId"]),
 
 	/**
+	 * Forever AH's number for each auction house (auctions.ts), which its
+	 * house URLs use instead of Blizzard's. Refreshed daily from its house
+	 * list. `houseId` is Blizzard's (shared/auctions.ts HOUSES).
+	 */
+	auctionHouses: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		houseKey: v.number(),
+		/** When Forever AH last read this house from Blizzard (ms). */
+		lastSnapshot: v.optional(v.number()),
+		checkedAt: v.number(),
+	}).index("by_house", ["region", "houseId"]),
+
+	/**
+	 * Cached auction prices, one row per item per house, fetched from
+	 * Forever AH when a page or AI tool asks and the row is older than
+	 * PRICE_TTL_MS (shared/auctions.ts). `listed: false` remembers that none
+	 * were up, so asking again waits too. Prices are copper per unit.
+	 */
+	auctionPrices: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		itemId: v.number(),
+		listed: v.boolean(),
+		minUnit: v.optional(v.number()),
+		p10Unit: v.optional(v.number()),
+		medianUnit: v.optional(v.number()),
+		quantity: v.optional(v.number()),
+		listings: v.optional(v.number()),
+		marketValue: v.optional(v.number()),
+		changePct: v.optional(v.number()),
+		soldPerDay: v.optional(v.number()),
+		/** The house snapshot's time (ms), when listed. */
+		asOf: v.optional(v.number()),
+		fetchedAt: v.number(),
+	}).index("by_house_item", ["region", "houseId", "itemId"]),
+
+	/**
 	 * Forever items we show: equipped gear, crafted items and reagents. Name,
 	 * quality, icon and tooltip from Blizzard's static data (items.ts).
 	 */

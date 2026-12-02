@@ -23,6 +23,14 @@ export function recipeSkill(recipeId: number): RecipeSkill | undefined {
 	return BY_ID.get(recipeId);
 }
 
+/** A profession's recipes with their levels, by the name the game uses ("Tailoring", "First Aid"). */
+export function recipesOf(profession: string): RecipeSkill[] {
+	return [...BY_ID.values()].filter((r) => r.profession === profession);
+}
+
+/** The professions the game's data has recipe levels for. */
+export const RECIPE_PROFESSIONS = Object.keys(GENERATED_RECIPE_SKILLS);
+
 /** The recipe's color for someone at `skill`, as their profession window would show it. */
 export function recipeColor(levels: Pick<RecipeSkill, "yellow" | "green" | "grey">, skill: number): RecipeColor {
 	if (skill >= levels.grey) return "grey";

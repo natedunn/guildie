@@ -7,6 +7,7 @@ import {
 	AnvilIcon,
 	Cancel01Icon,
 	Castle01Icon,
+	Coins01Icon,
 	DashboardSquare01Icon,
 	InboxIcon,
 	Login03Icon,
@@ -195,6 +196,10 @@ function SidebarNav() {
 						<NavLink to="/quests">
 							<HugeiconsIcon icon={ScrollTextIcon} size={15} strokeWidth={1.75} />
 							Quests
+						</NavLink>
+						<NavLink to="/auction-house">
+							<HugeiconsIcon icon={Coins01Icon} size={15} strokeWidth={1.75} />
+							Auction house
 						</NavLink>
 						{maintainer && (
 							<NavLink to="/admin">

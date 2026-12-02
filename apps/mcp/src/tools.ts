@@ -190,6 +190,43 @@ function registerReads(server: McpServer, call: Call) {
 		},
 		call("item"),
 	);
+	const house = z
+		.string()
+		.max(64)
+		.optional()
+		.describe(
+			'Which auction house, e.g. "Booty Bay", "Orgrimmar", "Normal Alliance". Leave out for the player\'s own: their faction\'s and Blackwater (Booty Bay, Gadgetzan, Everlook).',
+		);
+	server.registerTool(
+		"auction_price",
+		{
+			title: "Auction prices",
+			description:
+				"Current auction house prices of items at the player's houses (their faction's and Blackwater by default): price each, lowest, median, how many are up. About an hour behind the game.",
+			inputSchema: {
+				items: z.array(z.string().min(2).max(64)).min(1).max(25).describe("Item names or ids."),
+				house,
+			},
+			annotations: { ...READ_ONLY, openWorldHint: true },
+		},
+		call("auction_price"),
+	);
+	server.registerTool(
+		"profession_cost",
+		{
+			title: "Profession costs",
+			description:
+				"What leveling a profession costs: every recipe that gives skill-ups in a skill range, with its skill-up colors and what one craft's reagents cost at each of the player's auction houses. For planning a route or comparing houses.",
+			inputSchema: {
+				profession: z.string().min(2).max(32).describe('e.g. "Tailoring", "First Aid".'),
+				from: z.number().int().min(1).max(300).optional().describe("Start skill. Leave out for the player's own."),
+				to: z.number().int().min(2).max(300).optional().describe("End skill. Leave out for 25 above the start."),
+				house,
+			},
+			annotations: { ...READ_ONLY, openWorldHint: true },
+		},
+		call("profession_cost"),
+	);
 	server.registerTool(
 		"my_inventory",
 		{

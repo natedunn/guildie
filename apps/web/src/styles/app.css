@@ -90,6 +90,10 @@
 	/* The game's tooltip: navy-black with a light grey edge. */
 	--tooltip: rgb(9 10 23 / 0.95);
 	--tooltip-border: #a3a5b0;
+	/* Money, the game's coin colors (Money in components/money.tsx): the letter after each amount. */
+	--coin-gold: #f2c94c;
+	--coin-silver: #c4c8cf;
+	--coin-copper: #d08a54;
 	--primary: #eee9e1;
 	--primary-foreground: #13110e;
 	--secondary: rgb(255 240 215 / 0.06);

@@ -16,6 +16,7 @@ import { PageTabButton, PageTabs } from "@/components/page-tabs";
 import { LearnerSummary } from "@/components/recipe-learners";
 import { TrackedCrafts } from "@/components/tracked-crafts";
 import { SearchInput } from "@/components/ui/search-input";
+import { useWarmAuctionPrices } from "@/lib/auctions";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ export const Route = createFileRoute("/inventory")({
 		await Promise.all([
 			context.queryClient.ensureQueryData(convexQuery(api.inventory.all, {})),
 			context.queryClient.ensureQueryData(convexQuery(api.tracking.list, {})),
+			context.queryClient.ensureQueryData(convexQuery(api.auctions.homes, {})),
 		]);
 	},
 	head: () => ({ meta: [{ title: "Inventory · Guildie" }] }),
@@ -146,6 +148,8 @@ function Items({
 	};
 	const current = { character: selected, where: search.where };
 	const shown = filter(current);
+	// Auction prices for the tooltips, fetched ahead of the first hover.
+	useWarmAuctionPrices(shown.map((i) => i.itemId));
 	const listed = selected ? [selected] : characters;
 	const anyRead = listed.some((c) => c.bags || c.bank);
 	// One character: "Bags 37 · Bank 20" without the name.
@@ -324,6 +328,7 @@ function Categories({ items, need }: { items: Item[]; need: Map<number, number> 
 												quality: item.quality,
 												icon: item.icon,
 											}}
+											auction={{ count: item.total }}
 											className={cn(
 												"relative block rounded-[5px]",
 												wanted && "ring-2 ring-highlight/80 ring-offset-2 ring-offset-card",
@@ -374,6 +379,7 @@ function ItemList({
 					>
 						<ItemHover
 							item={{ itemId: item.itemId, name, quality: item.quality, icon: item.icon }}
+							auction={{ count: item.total }}
 							className="flex items-center gap-2.5 px-3 py-1.5 text-[0.8125rem] transition-colors hover:bg-[var(--row-hover)]"
 						>
 							<ItemIcon icon={item.icon} quality={item.quality} size={28} />

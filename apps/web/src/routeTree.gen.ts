@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AddonRouteImport } from './routes/addon'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AuctionHouseRouteImport } from './routes/auction-house'
 import { Route as DataRouteImport } from './routes/data'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as MeRouteImport } from './routes/me'
@@ -76,6 +77,11 @@ const AddonRoute = AddonRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuctionHouseRoute = AuctionHouseRouteImport.update({
+  id: '/auction-house',
+  path: '/auction-house',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DataRoute = DataRouteImport.update({
@@ -335,6 +341,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
   '/admin': typeof AdminRouteWithChildren
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
@@ -389,6 +396,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
@@ -442,6 +450,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
   '/admin': typeof AdminRouteWithChildren
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
@@ -499,6 +508,7 @@ export interface FileRouteTypes {
     | '/'
     | '/addon'
     | '/admin'
+    | '/auction-house'
     | '/data'
     | '/inventory'
     | '/me'
@@ -553,6 +563,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/addon'
+    | '/auction-house'
     | '/data'
     | '/inventory'
     | '/me'
@@ -605,6 +616,7 @@ export interface FileRouteTypes {
     | '/'
     | '/addon'
     | '/admin'
+    | '/auction-house'
     | '/data'
     | '/inventory'
     | '/me'
@@ -661,6 +673,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AddonRoute: typeof AddonRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AuctionHouseRoute: typeof AuctionHouseRoute
   DataRoute: typeof DataRoute
   InventoryRoute: typeof InventoryRoute
   MeRoute: typeof MeRoute
@@ -711,6 +724,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auction-house': {
+      id: '/auction-house'
+      path: '/auction-house'
+      fullPath: '/auction-house'
+      preLoaderRoute: typeof AuctionHouseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/data': {
@@ -1164,6 +1184,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AddonRoute: AddonRoute,
   AdminRoute: AdminRouteWithChildren,
+  AuctionHouseRoute: AuctionHouseRoute,
   DataRoute: DataRoute,
   InventoryRoute: InventoryRoute,
   MeRoute: MeRoute,
