@@ -144,6 +144,14 @@ used); the account page lists them with Disconnect.
                 { "name": "Auctionator", "version": "11.0.12", "notes": "Easier auction house" } ]
                                               // curse (## X-Curse-Project-ID) and notes (## Notes,
                                               // only without a curse ID, 120 chars): addon 0.20+
+    },
+    "keybinds": {                             // optional within version 7; not in live pixel snapshots
+      "capturedAt": 1794336950,
+      "set": 1,                               // 1 account-wide, 2 this character's own
+      "list": [ { "key": "SHIFT-F", "command": "ACTIONBUTTON2", "label": "Action Button 2",
+                  "category": "Action Bars",
+                  "action": { "type": "spell", "id": 585, "name": "Smite", "icon": "135924" } },
+                { "key": "W", "command": "MOVEFORWARD", "label": "Move Forward", "category": "Movement Keys" } ]
     }
   }
   ```
@@ -697,6 +705,23 @@ tab) and on each guild's Addons page, summed up by addon
 (`convex/addons.ts`, rules in `convex/shared/addons.ts`). The player always
 sees their own.
 
+### Keybinds
+
+The addon reads every bound key (`GetNumBindings`/`GetBinding`, at most
+400) with the game's name for each command (`BINDING_NAME_*`) and its
+section. For action bar buttons it adds what the button holds
+(`GetActionInfo`, `GetActionTexture`): Blizzard's bars by the button
+frame's `action` (it follows stance and form pages), action bar addons'
+`CLICK` bindings by their button's action slot, stances
+(`GetShapeshiftFormInfo`) and pet actions (`GetPetActionInfo`). Read only:
+nothing changes a binding. Live pixel snapshots leave keybinds out (they're
+big and rarely change); they arrive with the `/reload` or logout upload.
+
+They go to `characterKeybinds` (newer read wins). Only the player who
+claimed the character sees them (the character's Keybinds tab, and their AI
+apps' `my_keybinds`) unless they make them public on that tab
+(`characterPreferences.keybindsPublic`; convex/keybinds.ts).
+
 ## Verified in game
 
 - Talent reading (names and ranks) in WoW: Forever.
@@ -710,6 +735,10 @@ sees their own.
   reagent tooltip's arrows draw inline.
 
 ## Not verified yet
+
+- Keybinds: that Forever has `GetBinding`, `GetActionInfo` and
+  `GetActionTexture` as modern clients do (file IDs for icons), the button
+  frames' names and `action` fields, and `GetPetActionInfo`'s return shape.
 
 - The addon list (payload 7): that `C_AddOns.GetAddOnInfo` and
   `IsAddOnLoaded` take an index in Forever, and that `GetNumAddOns` leaves

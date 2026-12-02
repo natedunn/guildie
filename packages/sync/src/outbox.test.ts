@@ -30,3 +30,20 @@ test("compaction keeps missing events, characters and older section reads", () =
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("a snapshot without keybinds (live pixels) doesn't replace one with them", () => {
+	const root = mkdtempSync(join(tmpdir(), "guildie-outbox-test-"));
+	try {
+		const queue = new Outbox(root, "account");
+		const withBinds = JSON.stringify({
+			version: 7,
+			characters: [{ guid: "Player-1", capturedAt: 1, keybinds: { capturedAt: 1, list: [] } }],
+		});
+		const without = JSON.stringify({ version: 7, characters: [{ guid: "Player-1", capturedAt: 2 }] });
+		queue.put(withBinds);
+		queue.put(without);
+		assert.equal(queue.peek()?.payload, withBinds);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});

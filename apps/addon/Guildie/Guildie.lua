@@ -15,7 +15,7 @@ local ADDON, ns = ...
 -- 3 (0.8.0) bags and the last bank read; 4 (0.10.0) the quest log. The site
 -- accepts all seven. 5 adds retained quest completion IDs; 6 adds delivery receipts;
 -- 7 the addons running (on the latest character only: they're account-wide).
--- Trainer reads (`trainers`, beside `characters`) are optional within 7.
+-- Trainer reads (`trainers`, beside `characters`) and keybinds are optional within 7.
 local VERSION = 7
 
 GuildieDB = GuildieDB or {}
@@ -273,6 +273,7 @@ local function capture(reason, recipes)
         deliveries = previous.deliveries,
         deliverySequence = previous.deliverySequence,
         addons = previous.addons,
+        keybinds = previous.keybinds,
     }
     -- When the level last went up (game time): the guild's feed shows it.
     if character.level and previous.level and character.level > previous.level then
@@ -323,6 +324,12 @@ local function capture(reason, recipes)
         for otherGuid, other in pairs(GuildieDB.characters) do
             if otherGuid ~= guid then other.addons = nil end
         end
+    end
+    -- Keybinds and what each bar key casts: only the player sees them on
+    -- Guildie unless they make them public.
+    local okBinds, binds = pcall(ns.readKeybinds)
+    if okBinds and binds and #binds.list > 0 then
+        character.keybinds = { capturedAt = now, set = binds.set, list = binds.list }
     end
     if ns.reconcileDeliveries then ns.reconcileDeliveries(character) end
     GuildieDB.characters[guid] = character

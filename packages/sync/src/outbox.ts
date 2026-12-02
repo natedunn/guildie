@@ -84,6 +84,8 @@ type Character = {
 	professions?: Captured;
 	proficiencies?: Captured;
 	quests?: Captured;
+	/** Left out of live pixel snapshots (LivePixels.lua), so those never supersede a read that has them. */
+	keybinds?: Captured;
 	inventory?: { bags?: Captured; bank?: Captured };
 	recipes?: (Captured & { profession: string })[];
 	completedQuestIds?: number[];
@@ -96,7 +98,7 @@ function supersedes(next: string, previous: string): boolean {
 		if (!old.guid) return false;
 		const fresh = n.characters.find((c) => c.guid === old.guid);
 		if (!fresh || !(fresh.capturedAt >= old.capturedAt)) return false;
-		for (const key of ["equipment", "professions", "proficiencies", "quests"] as const) {
+		for (const key of ["equipment", "professions", "proficiencies", "quests", "keybinds"] as const) {
 			if (old[key] && !((fresh[key]?.capturedAt ?? -1) >= old[key].capturedAt)) return false;
 		}
 		for (const key of ["bags", "bank"] as const) {

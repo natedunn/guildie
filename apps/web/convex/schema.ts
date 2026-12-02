@@ -349,6 +349,11 @@ export default defineSchema({
 		 * (shared/characters.ts).
 		 */
 		sidebar: v.optional(v.boolean()),
+		/**
+		 * Anyone who can see the character sees its keybinds (true), or only
+		 * its player (unset) (convex/keybinds.ts).
+		 */
+		keybindsPublic: v.optional(v.boolean()),
 		updatedAt: v.number(),
 	}).index("by_user_slug", ["userId", "flavor", "region", "slug"]),
 
@@ -777,6 +782,41 @@ export default defineSchema({
 		bags: v.optional(v.object({ capturedAt: v.number(), items: v.array(vItemCount) })),
 		/** The bank as of the last time it was open in game. */
 		bank: v.optional(v.object({ capturedAt: v.number(), items: v.array(vItemCount) })),
+		receivedAt: v.number(),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_user", ["userId"]),
+
+	/**
+	 * Each character's keybinds from the Guildie addon: every bound key and,
+	 * for action bar keys, what they cast (shared/keybinds.ts). Only its
+	 * player sees them unless they make them public
+	 * (characterPreferences.keybindsPublic, convex/keybinds.ts).
+	 */
+	characterKeybinds: defineTable({
+		userId: v.id("users"),
+		flavor: vFlavor,
+		region: vRegion,
+		slug: v.string(),
+		capturedAt: v.number(),
+		/** The game's binding set: 1 account-wide, 2 this character's own. */
+		set: v.optional(v.number()),
+		list: v.array(
+			v.object({
+				key: v.string(),
+				command: v.string(),
+				label: v.optional(v.string()),
+				category: v.optional(v.string()),
+				action: v.optional(
+					v.object({
+						type: v.string(),
+						id: v.optional(v.number()),
+						name: v.optional(v.string()),
+						icon: v.optional(v.string()),
+					}),
+				),
+			}),
+		),
 		receivedAt: v.number(),
 	})
 		.index("by_slug", ["flavor", "region", "slug"])

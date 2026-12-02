@@ -3,10 +3,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type QueryCtx } from "./_generated/server";
 import { guildsOf } from "./guilds";
 import { pickProfile } from "./helper";
+import { keybindsRow } from "./keybinds";
 import { ownCharacters, requestLine, requestWhat, roster, vConnection, viewerOf } from "./mcp";
 import { trainerSkill } from "./mcpGuild";
 import { catalogOf } from "./quests";
 import { activeOf } from "./requests";
+import { bindName, keyLabel, sortBinds } from "./shared/keybinds";
 import { ago, capped, listed, matches } from "./shared/mcpText";
 import { recipeColor, recipeSkill } from "./shared/recipeSkills";
 import { sumInventory } from "./shared/requests";
@@ -337,5 +339,53 @@ export const myCrafting = internalQuery({
 		}
 		if (lines.length === 1) return `${lines[0]}\nNo professions${profession ? ` matching "${profession}"` : ""}.`;
 		return capped(lines, 220, "Name a character or a profession.").join("\n");
+	},
+});
+
+/** The player's own characters' keybinds, as the addon last read them: abilities on keys, or every bind. */
+export const myKeybinds = internalQuery({
+	args: {
+		...vConnection,
+		character: v.optional(v.string()),
+		search: v.optional(v.string()),
+		all: v.optional(v.boolean()),
+	},
+	handler: async (ctx, { connectionId, character, search, all }): Promise<string> => {
+		const userId = await viewerOf(ctx, connectionId);
+		const now = Date.now();
+		const chosen = await mine(ctx, userId, character);
+		if (!chosen.length) return character ? await noneCalled(ctx, userId, character) : "You have no claimed characters.";
+		const lines: string[] = [];
+		for (const c of chosen) {
+			const row = await keybindsRow(ctx, c.claim);
+			if (!row?.list.length) {
+				if (character) lines.push(`${c.name}: no keybinds read yet.`);
+				continue;
+			}
+			const q = search?.trim();
+			// A key by name ("Shift F", "SHIFT-F") means just that key.
+			const sameKey = (b: (typeof row.list)[number]) =>
+				!!q && [keyLabel(b.key), b.key].some((k) => k.toLowerCase() === q.toLowerCase());
+			const exact = row.list.some(sameKey);
+			const binds = sortBinds(row.list).filter((b) =>
+				exact
+					? sameKey(b)
+					: (all || q || b.action) && (!q || matches(q, bindName(b), b.label, b.category, keyLabel(b.key), b.key)),
+			);
+			const set = row.set === 2 ? "this character's own binds" : row.set === 1 ? "account-wide binds" : "binds";
+			lines.push(
+				`${c.name} (${set}, from the game ${ago(row.capturedAt, now)}): ${binds.length} ${all || q ? (binds.length === 1 ? "bind" : "binds") : "abilities on keys"}${q ? ` matching "${q}"` : ""}:`,
+			);
+			for (const b of binds) {
+				const what = b.action
+					? `${bindName(b)}${b.action.type !== "spell" ? ` (${b.action.type})` : ""}`
+					: (b.label ?? b.command);
+				lines.push(`- ${keyLabel(b.key)}: ${what}${!b.action && b.category ? ` [${b.category}]` : ""}`);
+			}
+		}
+		if (!lines.length) {
+			return "No keybinds read yet. They come from the Guildie addon (uploaded by the Guildie app after /reload or logout).";
+		}
+		return capped(lines, 400, "Name a character or add a search to narrow it.").join("\n");
 	},
 });
