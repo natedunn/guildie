@@ -806,9 +806,11 @@ export default defineSchema({
 			v.literal("craftWithdrawn"),
 			v.literal("craftBackedOut"),
 			v.literal("itemsMailed"),
+			v.literal("rosterPending"),
+			v.literal("rosterJoined"),
 		),
 		requestId: v.optional(v.id("requests")),
-		/** Who did it, when someone did. */
+		/** Who did it, when someone did; for roster kinds, the player's own character. */
 		actor: v.optional(vRequestCharacter),
 		/** Written once, when it happened: "Miller will craft your Silk Bandage ×2". */
 		text: v.string(),

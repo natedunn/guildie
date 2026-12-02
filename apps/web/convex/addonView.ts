@@ -22,6 +22,11 @@ export type AddonView = {
 	gear: Record<number, number>;
 	/** By the game's (English) name. `recipes`: how many Guildie has as known. */
 	professions: Record<string, { skill?: number; recipes?: number }>;
+	/**
+	 * Claimed and synced, but not on Blizzard's guild roster yet (pending.ts):
+	 * Status says it's waiting for Blizzard (older addons show it as synced).
+	 */
+	pending?: true;
 	/** When Guildie's data was last current, and where it came from (the game, through the app, or Blizzard). */
 	synced?: { at: number; from: "game" | "blizzard" };
 	details?: {

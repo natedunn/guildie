@@ -13,7 +13,9 @@ export type NotificationKind =
 	| "askLapsed"
 	| "craftWithdrawn"
 	| "craftBackedOut"
-	| "itemsMailed";
+	| "itemsMailed"
+	| "rosterPending"
+	| "rosterJoined";
 
 /**
  * Where each kind is shown besides the site's inbox. desktop "optIn": only
@@ -34,7 +36,14 @@ export const CHANNELS: Record<NotificationKind, { desktop: boolean | "optIn"; ga
 	craftBackedOut: { desktop: true, game: false },
 	// A guildmate's addon reported mailing you something for your request, before you've collected it.
 	itemsMailed: { desktop: "optIn", game: false },
+	// The player's own character and Blizzard's guild roster (pending.ts). In
+	// game "joined" would only show after the reload it asks for; Status says it there.
+	rosterPending: { desktop: true, game: true },
+	rosterJoined: { desktop: true, game: false },
 };
+
+/** Roster kinds are about one of the player's characters (the actor), not a request. */
+export const isRosterKind = (kind: NotificationKind) => kind === "rosterPending" || kind === "rosterJoined";
 
 /** Only recent ones become a system notification or a chat line (the app or game may have been off for days). */
 export const TOAST_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -71,6 +80,11 @@ export function notificationText(kind: NotificationKind, what: { name: string; q
 			return `${who} can't craft your ${what.name} after all. Ask someone else?`;
 		case "itemsMailed":
 			return `${who} mailed you ${count}${what.name}`;
+		// `what` is the guild here.
+		case "rosterPending":
+			return `${who} is synced. ${what.name}'s roster adds ${who} once Blizzard lists the character, which can take a while`;
+		case "rosterJoined":
+			return `${who} is on ${what.name}'s roster now. Type /reload in game to finish connecting`;
 	}
 }
 
@@ -144,6 +158,10 @@ export function notificationEvent(kind: NotificationKind, opts: { since?: boolea
 			return "can't craft it after all. Ask someone else?";
 		case "itemsMailed":
 			return opts.mailed ? `mailed you ${opts.mailed}` : "mailed you some";
+		case "rosterPending":
+			return "is synced, waiting for Blizzard to list them on the roster";
+		case "rosterJoined":
+			return "is on the roster now. Type /reload in game to finish connecting";
 	}
 }
 

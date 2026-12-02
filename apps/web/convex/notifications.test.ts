@@ -64,3 +64,18 @@ test("event lines: present while waiting, past once it ended", () => {
 	assert.equal(notificationEvent("craftAsked", { since: true }), "asked you to craft it");
 	assert.equal(notificationEvent("itemsMailed", { mailed: 7 }), "mailed you 7");
 });
+
+test("roster kinds: the character, the guild, and where they show", () => {
+	const ghoulia = { name: "Ghoulia" };
+	assert.equal(
+		notificationText("rosterPending", { name: "MeowPewPew" }, ghoulia),
+		"Ghoulia is synced. MeowPewPew's roster adds Ghoulia once Blizzard lists the character, which can take a while",
+	);
+	assert.equal(
+		notificationText("rosterJoined", { name: "MeowPewPew" }, ghoulia),
+		"Ghoulia is on MeowPewPew's roster now. Type /reload in game to finish connecting",
+	);
+	// "Joined" in game would only print after the reload it asks for.
+	assert.deepEqual(CHANNELS.rosterPending, { desktop: true, game: true });
+	assert.deepEqual(CHANNELS.rosterJoined, { desktop: true, game: false });
+});

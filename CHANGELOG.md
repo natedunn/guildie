@@ -18,6 +18,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 ### Fixes
 
 - **Guildie:** Links to Guildie shared in Discord and elsewhere show the current preview image instead of an old one.
+- **Guildie, App, Addon:** A character you've claimed that Blizzard hasn't added to your guild's roster yet (new, or just joined) no longer leads to a "Nothing here" page. You see its page with what the Guildie app sent from the game, and a note that it joins the roster once Blizzard lists it. You get a notification when it's waiting and another when it's on the roster, and the addon's Status says "Waiting for Blizzard" instead of "Not on Guildie yet".
 
 ## 0.3.50
 

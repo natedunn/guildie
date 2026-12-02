@@ -17,7 +17,8 @@ import { type AddonView, addonView } from "./addonView";
 import { sha256 } from "./claims";
 import { noteLevel } from "./feed";
 import { storeTrainers } from "./learnLevels";
-import { forGame, takeToasts as takeToastsFor } from "./notifications";
+import { forGame, notifyRoster, takeToasts as takeToastsFor } from "./notifications";
+import { pendingFromClaim } from "./pending";
 import { addRecipes, dropGoneRecipes, mergeProfile, type Profession } from "./profile";
 import { type ProgressMember, type ProgressUser, type ReagentUse, reagentProgress } from "./reagentProgress";
 import { type ReagentRecipe, type ReagentUser, reagentSuggestions, reagentsNeedingQuality } from "./reagentSuggestions";
@@ -321,6 +322,14 @@ export const ingest = mutation({
 			};
 			if (!existing) await ctx.db.insert("addonSnapshots", snapshot);
 			else await ctx.db.replace(existing._id, snapshot);
+			// In a guild Guildie has, but not on Blizzard's roster yet: say so, once.
+			if (!character) {
+				const pending = await pendingFromClaim(ctx, match);
+				if (pending.guild) {
+					const { name, slug, classId } = pending.character;
+					await notifyRoster(ctx, row.userId, pending.guild, "rosterPending", { name, slug, classId });
+				}
+			}
 			// A level the game shows before Blizzard's roster does: the guild's feed,
 			// at the time the addon saw it reached (else as of this read, roughly).
 			if (character && top.level) {
@@ -487,7 +496,10 @@ export async function snapshotOf(ctx: QueryCtx, character: Pick<Doc<"characters"
  * The character as shown: Blizzard's profile with the addon's newer parts
  * (level, gear, professions, recipes, talents) on top. Rules: convex/profile.ts.
  */
-export async function pickProfile(ctx: QueryCtx, character: Doc<"characters">) {
+export async function pickProfile(
+	ctx: QueryCtx,
+	character: Pick<Doc<"characters">, "flavor" | "region" | "slug"> & Parameters<typeof mergeProfile>[0],
+) {
 	return mergeProfile(character, await snapshotOf(ctx, character));
 }
 
@@ -780,11 +792,14 @@ export const guildDataBase = internalQuery({
 				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
 				.first();
 			if (member?.inRoster) guildIds.add(member.guildId);
-			if (!member) continue;
-			const profile = await pickProfile(ctx, member);
-			myProfessions.set(`${member.region}:${member.slug}`, {
-				name: member.name,
-				classId: member.classId,
+			// Not on Blizzard's roster yet: shown from the game alone, once the game has synced it.
+			const pending = member ? null : await pendingFromClaim(ctx, c);
+			const shown = member ?? (pending?.snapshot ? pending.character : null);
+			if (!shown) continue;
+			const profile = await pickProfile(ctx, shown);
+			myProfessions.set(`${shown.region}:${shown.slug}`, {
+				name: shown.name,
+				classId: shown.classId,
 				professions: profile.professions.map((p) => ({
 					name: p.name,
 					skill: p.skill,
@@ -795,14 +810,15 @@ export const guildDataBase = internalQuery({
 				.query("inventories")
 				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
 				.unique();
-			const view = addonView(
-				member,
-				await snapshotOf(ctx, member),
-				inventory?.userId === row.userId ? inventory : undefined,
-			);
+			const ownInventory = inventory?.userId === row.userId ? inventory : undefined;
+			let view: AddonView;
+			if (member) view = addonView(member, await snapshotOf(ctx, member), ownInventory);
+			else if (pending) view = { ...addonView(pending.character, pending.snapshot, ownInventory), pending: true };
+			else continue;
 			// The same first name twice (two regions): the one synced last.
-			const before = characters[member.name];
-			if (!before || (view.synced?.at ?? 0) > (before.synced?.at ?? 0)) characters[member.name] = view;
+			const name = member?.name ?? c.name;
+			const before = characters[name];
+			if (!before || (view.synced?.at ?? 0) > (before.synced?.at ?? 0)) characters[name] = view;
 		}
 		const guilds = [];
 		const rules = upgradeRules();

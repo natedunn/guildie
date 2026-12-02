@@ -150,6 +150,11 @@ test("summary: every state says what's true and what to do", function()
     eq(sum(current, { enabled = true, hasData = true, stalled = true }).tone, "problem")
     has(sum(current, { enabled = true, editing = true }).body, "Edit Mode")
     has(sum(current, { enabled = true, hasData = false }).body, "loaded")
+    -- Synced but not on Blizzard's roster yet: waiting, whatever the comparison says; live problems still win.
+    local pendingEntry = entry(); pendingEntry.pending = true
+    local pending = S.check(me({ level = 24 }), { generatedAt = NOW * 1000, characters = { Lich = pendingEntry } }, GUID, "Lich")
+    eq(sum(pending, nil).title, "Waiting for Blizzard")
+    eq(sum(pending, { enabled = true, error = "Export stopped" }).tone, "problem")
     -- Live sync off: its health doesn't matter.
     eq(sum(current, { enabled = false, error = "x" }).tone, "ok")
 end)
