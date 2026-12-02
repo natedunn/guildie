@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.0
+
 ### New
 
 - **Guildie, Addon:** A Keybinds tab on your characters shows which key casts what: a keyboard you can flip through Shift, Ctrl and Alt, every bind on a key when you hover or tap it, and a searchable list. Only you see it unless you make it public, and your connected AI apps can read it too. The addon reads your keybinds at /reload or logout.
