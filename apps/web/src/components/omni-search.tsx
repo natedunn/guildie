@@ -19,6 +19,7 @@ import {
 	InboxIcon,
 	Login03Icon,
 	Logout03Icon,
+	MapPinIcon,
 	MoneyBag01Icon,
 	PuzzleIcon,
 	RefreshIcon,
@@ -111,6 +112,7 @@ const GROUPS: Record<Group, { title: string; scope: Scope }> = {
 /** UI icons by name, so a recent result can be saved as plain data. */
 const ICONS = {
 	activity: Activity01Icon,
+	map: MapPinIcon,
 	ai: AiChat02Icon,
 	anvil: AnvilIcon,
 	castle: Castle01Icon,
@@ -671,6 +673,15 @@ function useLocalResults(typed: string) {
 					},
 					front,
 				);
+				add({
+					id: id("map"),
+					group: "pages",
+					title: "Map",
+					subtitle: sub,
+					visual: { kind: "icon", name: "map" },
+					nav: route("/g/$region/$slug/map", p),
+					keywords: ["where", "location", "zone", "world"],
+				});
 			}
 			add(
 				{

@@ -15,6 +15,35 @@ export type GuildData = {
 	/** Recipe items and guild crafters, for "who can learn this" (addon 0.14.0). */
 	recipes?: { items?: Record<string, unknown>; crafters?: unknown[] };
 };
+/**
+ * Where the player is, for the guild map: from the addon's live record
+ * (LivePixels.lua liveState). `map`, `x`, `y`: the position on a world map
+ * (convex/shared/worldMap.ts WORLD_MAPS); left out in dungeons.
+ */
+export type Location = { guid: string; zone?: string; subzone?: string; map?: number; x?: number; y?: number };
+
+const text = (value: unknown) => (typeof value === "string" && value ? value.slice(0, 64) : undefined);
+const unit = (value: unknown) =>
+	typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : undefined;
+
+/** Only the fields the map needs from a live record (health, XP and the rest stay here); null without a GUID. */
+export function toLocation(live: Record<string, unknown>): Location | null {
+	if (typeof live.guid !== "string" || !/^Player-\d+-[0-9A-Fa-f]+$/.test(live.guid)) return null;
+	const location: Location = { guid: live.guid };
+	const zone = text(live.zone);
+	const subzone = text(live.subzone);
+	if (zone) location.zone = zone;
+	if (subzone) location.subzone = subzone;
+	const x = unit(live.wx);
+	const y = unit(live.wy);
+	if (Number.isSafeInteger(live.worldMap) && x !== undefined && y !== undefined) {
+		location.map = live.worldMap as number;
+		location.x = x;
+		location.y = y;
+	}
+	return location;
+}
+
 export type Pairing = { code: string; pollSecret: string; expiresInSeconds: number; connectUrl: string };
 export type PairingResult =
 	| { status: "pending" | "expired" }
@@ -108,6 +137,12 @@ export class Api {
 				? [{ id, text: text.slice(0, 200), link }]
 				: [];
 		});
+	}
+
+	/** Where the player is, for the guild map. A site without the map (404) ignores it. */
+	async location(location: Location) {
+		const res = await this.fetch("/api/helper/location", { method: "POST", body: JSON.stringify(location) });
+		if (!res.ok && res.status !== 404) throw new Error(`Guildie answered ${res.status}`);
 	}
 
 	async signOut() {

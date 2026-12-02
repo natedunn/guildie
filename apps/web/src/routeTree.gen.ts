@@ -33,6 +33,7 @@ import { Route as SettingsAddonRouteImport } from './routes/settings/addon'
 import { Route as SettingsAppRouteImport } from './routes/settings/app'
 import { Route as SettingsGuildsRouteImport } from './routes/settings/guilds'
 import { Route as ApiHelperGuildDataRouteImport } from './routes/api/helper/guild-data'
+import { Route as ApiHelperLocationRouteImport } from './routes/api/helper/location'
 import { Route as ApiHelperMeRouteImport } from './routes/api/helper/me'
 import { Route as ApiHelperNotificationsRouteImport } from './routes/api/helper/notifications'
 import { Route as ApiHelperPairRouteImport } from './routes/api/helper/pair'
@@ -54,6 +55,7 @@ import { Route as GRegionSlugAddonsRouteImport } from './routes/g/$region/$slug/
 import { Route as GRegionSlugCraftingRouteImport } from './routes/g/$region/$slug/crafting'
 import { Route as GRegionSlugFeedRouteImport } from './routes/g/$region/$slug/feed'
 import { Route as GRegionSlugGearRouteImport } from './routes/g/$region/$slug/gear'
+import { Route as GRegionSlugMapRouteImport } from './routes/g/$region/$slug/map'
 import { Route as GRegionSlugRequestsRouteImport } from './routes/g/$region/$slug/requests'
 import { Route as GRegionSlugDungeonsIndexRouteImport } from './routes/g/$region/$slug/dungeons.index'
 import { Route as GRegionSlugDungeonsDungeonRouteImport } from './routes/g/$region/$slug/dungeons.$dungeon'
@@ -178,6 +180,11 @@ const ApiHelperGuildDataRoute = ApiHelperGuildDataRouteImport.update({
   path: '/api/helper/guild-data',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHelperLocationRoute = ApiHelperLocationRouteImport.update({
+  id: '/api/helper/location',
+  path: '/api/helper/location',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHelperMeRoute = ApiHelperMeRouteImport.update({
   id: '/api/helper/me',
   path: '/api/helper/me',
@@ -283,6 +290,11 @@ const GRegionSlugGearRoute = GRegionSlugGearRouteImport.update({
   path: '/gear',
   getParentRoute: () => GRegionSlugRoute,
 } as any)
+const GRegionSlugMapRoute = GRegionSlugMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => GRegionSlugRoute,
+} as any)
 const GRegionSlugRequestsRoute = GRegionSlugRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
@@ -326,6 +338,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
@@ -345,6 +358,7 @@ export interface FileRoutesByFullPath {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug/': typeof CRegionSlugIndexRoute
   '/g/$region/$slug/': typeof GRegionSlugIndexRoute
@@ -374,6 +388,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
@@ -391,6 +406,7 @@ export interface FileRoutesByTo {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug': typeof CRegionSlugIndexRoute
   '/g/$region/$slug': typeof GRegionSlugIndexRoute
@@ -423,6 +439,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
@@ -442,6 +459,7 @@ export interface FileRoutesById {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug/': typeof CRegionSlugIndexRoute
   '/g/$region/$slug/': typeof GRegionSlugIndexRoute
@@ -475,6 +493,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
@@ -494,6 +513,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug/'
     | '/g/$region/$slug/'
@@ -523,6 +543,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/settings'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
@@ -540,6 +561,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug'
     | '/g/$region/$slug'
@@ -571,6 +593,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
@@ -590,6 +613,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug/'
     | '/g/$region/$slug/'
@@ -617,6 +641,7 @@ export interface RootRouteChildren {
   DesktopSessionRoute: typeof DesktopSessionRoute
   HelperConnectRoute: typeof HelperConnectRoute
   ApiHelperGuildDataRoute: typeof ApiHelperGuildDataRoute
+  ApiHelperLocationRoute: typeof ApiHelperLocationRoute
   ApiHelperMeRoute: typeof ApiHelperMeRoute
   ApiHelperNotificationsRoute: typeof ApiHelperNotificationsRoute
   ApiHelperPairRoute: typeof ApiHelperPairRouteWithChildren
@@ -796,6 +821,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHelperGuildDataRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/helper/location': {
+      id: '/api/helper/location'
+      path: '/api/helper/location'
+      fullPath: '/api/helper/location'
+      preLoaderRoute: typeof ApiHelperLocationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/helper/me': {
       id: '/api/helper/me'
       path: '/api/helper/me'
@@ -943,6 +975,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GRegionSlugGearRouteImport
       parentRoute: typeof GRegionSlugRoute
     }
+    '/g/$region/$slug/map': {
+      id: '/g/$region/$slug/map'
+      path: '/map'
+      fullPath: '/g/$region/$slug/map'
+      preLoaderRoute: typeof GRegionSlugMapRouteImport
+      parentRoute: typeof GRegionSlugRoute
+    }
     '/g/$region/$slug/requests': {
       id: '/g/$region/$slug/requests'
       path: '/requests'
@@ -1038,6 +1077,7 @@ interface GRegionSlugRouteChildren {
   GRegionSlugCraftingRoute: typeof GRegionSlugCraftingRoute
   GRegionSlugFeedRoute: typeof GRegionSlugFeedRoute
   GRegionSlugGearRoute: typeof GRegionSlugGearRoute
+  GRegionSlugMapRoute: typeof GRegionSlugMapRoute
   GRegionSlugRequestsRoute: typeof GRegionSlugRequestsRoute
   GRegionSlugIndexRoute: typeof GRegionSlugIndexRoute
   GRegionSlugDungeonsDungeonRoute: typeof GRegionSlugDungeonsDungeonRoute
@@ -1049,6 +1089,7 @@ const GRegionSlugRouteChildren: GRegionSlugRouteChildren = {
   GRegionSlugCraftingRoute: GRegionSlugCraftingRoute,
   GRegionSlugFeedRoute: GRegionSlugFeedRoute,
   GRegionSlugGearRoute: GRegionSlugGearRoute,
+  GRegionSlugMapRoute: GRegionSlugMapRoute,
   GRegionSlugRequestsRoute: GRegionSlugRequestsRoute,
   GRegionSlugIndexRoute: GRegionSlugIndexRoute,
   GRegionSlugDungeonsDungeonRoute: GRegionSlugDungeonsDungeonRoute,
@@ -1079,6 +1120,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesktopSessionRoute: DesktopSessionRoute,
   HelperConnectRoute: HelperConnectRoute,
   ApiHelperGuildDataRoute: ApiHelperGuildDataRoute,
+  ApiHelperLocationRoute: ApiHelperLocationRoute,
   ApiHelperMeRoute: ApiHelperMeRoute,
   ApiHelperNotificationsRoute: ApiHelperNotificationsRoute,
   ApiHelperPairRoute: ApiHelperPairRouteWithChildren,

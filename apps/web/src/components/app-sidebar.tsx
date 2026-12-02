@@ -10,6 +10,7 @@ import {
 	DashboardSquare01Icon,
 	InboxIcon,
 	Login03Icon,
+	MapPinIcon,
 	Menu01Icon,
 	MoneyBag01Icon,
 	Notification01Icon,
@@ -120,6 +121,12 @@ function SidebarNav() {
 												<HugeiconsIcon icon={Activity01Icon} size={15} strokeWidth={1.75} />
 												<span className="flex-1">Feed</span>
 												<FeedToday region={g.region} slug={g.slug} />
+											</NavLink>
+										)}
+										{isMember(g) && (
+											<NavLink to="/g/$region/$slug/map" params={{ region: g.region, slug: g.slug }} className="pl-3">
+												<HugeiconsIcon icon={MapPinIcon} size={15} strokeWidth={1.75} />
+												Map
 											</NavLink>
 										)}
 										<NavLink

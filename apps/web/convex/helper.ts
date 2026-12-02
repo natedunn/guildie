@@ -78,7 +78,7 @@ export const revokeToken = mutation({
 	},
 });
 
-async function tokenOwner(ctx: QueryCtx, token: string) {
+export async function tokenOwner(ctx: QueryCtx, token: string) {
 	if (!token.startsWith("gld_")) return null;
 	const tokenHash = await sha256(token);
 	return await ctx.db

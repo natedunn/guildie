@@ -18,6 +18,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 ### New
 
 - **Guildie, Addon:** A Keybinds tab on your characters shows which key casts what: a keyboard you can flip through Shift, Ctrl and Alt, every bind on a key when you hover or tap it, and a searchable list. Only you see it unless you make it public, and your connected AI apps can read it too. The addon reads your keybinds at /reload or logout.
+- **Guildie, App, Addon:** See where your guildmates are in game on the guild's new Map page: the game's map of Azeroth with every zone's border (and Zephras Isle on its own tab), a dot in each character's class color or their face while they're playing, and who was where and when beside it. Click someone in the list to find them on the map. Players show up while they play with live sync on and the Windows app running; the app sends your zone every couple of minutes. It's shared with your guild only, and you can hide yours under Settings → Account → Privacy.
 
 ### Improvements
 
