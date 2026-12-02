@@ -406,6 +406,11 @@ export default defineSchema({
 		label: v.string(),
 		createdAt: v.number(),
 		lastUsedAt: v.optional(v.number()),
+		/**
+		 * When this computer last backed up or restored the player's UI
+		 * (backups.ts): a newer backup from another computer is mentioned in game.
+		 */
+		backupSeenAt: v.optional(v.number()),
 	})
 		.index("by_tokenHash", ["tokenHash"])
 		.index("by_user", ["userId"]),
@@ -1107,4 +1112,32 @@ export default defineSchema({
 		curseId: v.number(),
 		fetchedAt: v.number(),
 	}).index("by_folder", ["folder"]),
+
+	/**
+	 * UI backups (backups.ts): a player's WoW: Forever UI and addon settings
+	 * from one WoW account folder on one computer, uploaded by the Windows
+	 * app. The file itself is in R2 (`guildie-backups`, private) at `key`;
+	 * this is the list. `pending` until the upload is confirmed. Private to
+	 * the player; never shown to anyone else.
+	 */
+	uiBackups: defineTable({
+		userId: v.id("users"),
+		/** The computer (its app token; the token may be gone since) and its label then. */
+		tokenId: v.id("helperTokens"),
+		computer: v.string(),
+		/** The WoW account folder (WTF/Account/<this>). */
+		wowAccount: v.string(),
+		key: v.string(),
+		status: v.union(v.literal("pending"), v.literal("ready")),
+		size: v.number(),
+		sha256: v.string(),
+		fileCount: v.number(),
+		/** Character folders inside ("<realm>/<name>"), for restoring one character. */
+		characters: v.array(v.string()),
+		/** What was left out ("Auctionator: AUCTIONATOR_PRICE_DATABASE"), so the page can say. */
+		skipped: v.array(v.string()),
+		createdAt: v.number(),
+	})
+		.index("by_user", ["userId", "createdAt"])
+		.index("by_user_account", ["userId", "wowAccount", "createdAt"]),
 });

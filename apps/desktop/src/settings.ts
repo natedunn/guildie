@@ -20,6 +20,8 @@ type Stored = {
 	addonManaged?: boolean;
 	/** Experimental notifications while you play (Settings → App), all off until turned on. */
 	notify?: Partial<Record<NotifyOption, boolean>>;
+	/** UI backups after WoW closes (backups.ts), off until turned on. */
+	backupsEnabled?: boolean;
 };
 
 /** The experimental notifications: guildmates mailing you what you asked for; reminders to /reload. */
@@ -103,6 +105,13 @@ export const settings = {
 	},
 	setNotify(option: NotifyOption, on: boolean) {
 		load().notify = { ...load().notify, [option]: on };
+		save();
+	},
+	get backupsEnabled() {
+		return load().backupsEnabled === true;
+	},
+	set backupsEnabled(on: boolean) {
+		load().backupsEnabled = on;
 		save();
 	},
 	get trayNoticeShown() {

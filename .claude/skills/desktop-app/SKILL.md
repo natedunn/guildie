@@ -23,6 +23,7 @@ reference: apps/desktop/README.md.
 | `src/window.ts`                  | Window, title bar overlay, user agent (`GuildieDesktop/<v>`, ` (Mica)`)                             |            |
 | `src/connection.ts`              | Token, connect/pair/sign out, runs `SyncEngine` from `packages/sync`                                |            |
 | `src/addon.ts`                   | Installs/updates the addon from the bundled copy                                                    |            |
+| `src/backups.ts`                 | UI backups: after WoW closes, back up WTF settings (`packages/sync/src/backup.ts`); restore, undo   |            |
 | `src/tray.ts`, `src/settings.ts` | Tray menu; `settings.json` with DPAPI-encrypted tokens                                              |            |
 | `src/smoke.ts`                   | `--smoke-test`                                                                                      |            |
 | `scripts/build.mjs`              | esbuild bundles main + preload into `dist/` (no `node_modules` shipped), copies `assets/` icons     |            |

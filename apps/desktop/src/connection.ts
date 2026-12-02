@@ -20,6 +20,7 @@ import {
 	toLocation,
 } from "@guildie/sync";
 import { app, net } from "electron";
+import { type BackupStatus, Backups } from "./backups.ts";
 import { type CaptureConfig, LivePixels, type PixelStatus } from "./live-pixels.ts";
 import { forgetToken, loadToken, NOTIFY_OPTIONS, type NotifyOption, saveToken, settings } from "./settings.ts";
 import type { UpdateState } from "./updater.ts";
@@ -32,6 +33,8 @@ export type Status = {
 	 * `reloadRemindersAvailable` false where the app can't tell WoW is open.
 	 */
 	notify: Record<NotifyOption, boolean> & { reloadRemindersAvailable: boolean };
+	/** UI backups (backups.ts). */
+	backups: BackupStatus;
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
 	livePixels?: PixelStatus;
@@ -102,6 +105,7 @@ export class Connection {
 	private readonly reloadReminder = new ReloadReminder((text) => {
 		if (settings.notifyOn("reloadReminders")) this.onReloadReminder(text);
 	});
+	readonly backups: Backups;
 	private readonly pixels: LivePixels | undefined;
 	private pixelStatus: PixelStatus | undefined;
 	private pixelsEnabled = false;
@@ -152,6 +156,14 @@ export class Connection {
 			},
 			join(app.getPath("userData"), "sync-outbox"),
 		);
+		this.backups = new Backups(
+			this.api,
+			log,
+			join(app.getPath("userData"), "backup-undo"),
+			() => this.sync.wowFolder,
+			async () => (canTellWowRunning ? await wowRunning(log) : undefined),
+			() => this.emit(),
+		);
 		if (pixelConfig)
 			this.pixels = new LivePixels(
 				pixelConfig,
@@ -177,6 +189,7 @@ export class Connection {
 				reloadReminders: canTellWowRunning && settings.notifyOn("reloadReminders"),
 				reloadRemindersAvailable: canTellWowRunning,
 			},
+			backups: this.backups.status,
 			livePixelsEnabled: this.pixelsEnabled,
 			livePixelsAvailable: !!this.pixels,
 			livePixels: this.pixelStatus,
@@ -230,6 +243,7 @@ export class Connection {
 
 	stop() {
 		clearInterval(this.timer);
+		this.backups.stop();
 		this.pixels?.stop();
 		this.sync.reset(false);
 	}
@@ -271,7 +285,10 @@ export class Connection {
 		void wowRunning(this.log)
 			.then(async (running) => {
 				const opened = running && !this.wowOpen;
+				const closed = !running && this.wowOpen;
 				this.wowOpen = running;
+				// The game saved its settings on the way out: back them up (if that's on).
+				if (closed) this.backups.soon(15_000);
 				if (opened) {
 					this.log("WoW opened: downloading guild data");
 					await this.sync.refreshGuildData();
@@ -351,6 +368,8 @@ export class Connection {
 		this.updatePixelCapture();
 		if (this.api.token) saveToken(this.origin, this.api.token, this.account);
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		// Catch up on changes made while the app wasn't running (skipped if WoW is open).
+		this.backups.soon(2 * 60_000);
 		if (!me.characters.length)
 			this.onNotice("Guildie", "No claimed characters yet. Claim them on your Guildie account page.");
 		this.emit();
@@ -374,6 +393,7 @@ export class Connection {
 		this.pixels?.stop();
 		this.updatePixelCapture();
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		this.backups.soon(2 * 60_000);
 		this.emit();
 	}
 

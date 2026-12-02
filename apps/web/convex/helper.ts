@@ -25,6 +25,7 @@ import { type ReagentRecipe, type ReagentUser, reagentSuggestions, reagentsNeedi
 import { heldUnlearned, recipeItemsFor } from "./recipeItems";
 import { type AddonCraft, type AddonRequest, addonRequests, refreshMats } from "./requests";
 import type { vTalentTree } from "./schema";
+import { backupNotice, backupNoticeText, NOTICE_WINDOW_MS } from "./shared/backups";
 import { keepBuild } from "./shared/fishing";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
 import type { ItemInfo } from "./shared/itemInfo";
@@ -661,6 +662,18 @@ export const signOut = mutation({
 	},
 });
 
+/** A newer UI backup from another computer, as a one-time line in game (shared/backups.ts). */
+async function backupNotices(ctx: QueryCtx, token: Doc<"helperTokens">) {
+	const now = Date.now();
+	const rows = await ctx.db
+		.query("uiBackups")
+		.withIndex("by_user", (q) => q.eq("userId", token.userId).gt("createdAt", now - NOTICE_WINDOW_MS))
+		.order("desc")
+		.take(30);
+	const newer = backupNotice(rows, token._id, token.backupSeenAt, now);
+	return newer ? [{ id: `backup:${newer._id}`, text: backupNoticeText(newer, now) }] : [];
+}
+
 // ---- Guild data for the addon's tooltips ------------------------------------
 
 type GuildDataBase = {
@@ -918,7 +931,7 @@ export const guildDataBase = internalQuery({
 			myRequests: requests.mine,
 			crafts: requests.crafts,
 			recipes: packAddonRecipes(addonRecipes(taught, recipeCharacters)),
-			notifications: await forGame(ctx, row.userId),
+			notifications: [...(await forGame(ctx, row.userId)), ...(await backupNotices(ctx, row))],
 			tracked: await addonTracked(ctx, row.userId),
 		};
 	},
