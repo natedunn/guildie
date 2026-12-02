@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.1
+
 ### Fixes
 
 - **App, Addon:** The app now installs the addon that came with 0.4.0, so you show up on the guild map, your own tooltip rows follow your live skill and guildmates online share their level, skills and gear. Restart the game after the app updates it.
