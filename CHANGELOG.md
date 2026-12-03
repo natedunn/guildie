@@ -20,6 +20,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 - **Guildie:** Moving between pages is faster and shows a loading indicator (and a thin progress bar at the top of the pane) whenever a page takes a moment to load, instead of appearing stuck on the previous page.
 - **Guildie:** After a site update, opening a page you haven't visited yet automatically reloads into the new version instead of failing or stalling.
 
+### Fixes
+
+- **Guildie, Addon:** Logging out no longer clears your spells and icons on the Keybinds tab when the game unloads action bars before saving; keybind and action bar changes made during play are also captured before logout.
+
 ## 0.4.2
 
 ### Improvements

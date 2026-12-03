@@ -231,6 +231,49 @@ local function readGuild(previous)
     return { name = name, rank = rank, rankIndex = rankIndex }
 end
 
+local function isBarCommand(command)
+    if type(command) ~= "string" then return false end
+    return command:match("^ACTIONBUTTON%d+$") ~= nil
+        or command:match("^MULTIACTIONBAR[1-7]BUTTON%d+$") ~= nil
+        or command:sub(1, 6) == "CLICK "
+end
+
+--- Keep `previous` when `incoming` looks like a login/logout read whose action
+--- bar slots weren't loaded yet (even if a stance or direct SPELL bind survived).
+local function keepPreviousKeybinds(previous, incoming)
+    local prevList = previous and previous.list
+    if not prevList or #prevList == 0 then return false end
+    if #incoming == 0 then return true end
+    local prevAction, prevBarAction = false, false
+    for _, b in ipairs(prevList) do
+        if b.action then
+            prevAction = true
+            if isBarCommand(b.command) then prevBarAction = true end
+        end
+    end
+    local nextAction, nextBarCmd, nextBarAction = false, false, false
+    for _, b in ipairs(incoming) do
+        local bar = isBarCommand(b.command)
+        if bar then nextBarCmd = true end
+        if b.action then
+            nextAction = true
+            if bar then nextBarAction = true end
+        end
+    end
+    if prevAction and not nextAction then return true end
+    if prevBarAction and nextBarCmd and not nextBarAction then return true end
+    return false
+end
+
+--- Keybinds on top of `previous`, keeping the last read if the game can't read
+--- them right now or its action bar slots are empty (login/logout).
+function ns.readKeybindList(previous, now)
+    local okBinds, binds = pcall(ns.readKeybinds)
+    if not okBinds or not binds or #binds.list == 0 then return previous end
+    if keepPreviousKeybinds(previous, binds.list) then return previous end
+    return { capturedAt = now, set = binds.set, list = binds.list }
+end
+
 --- Read everything readable now and rebuild the payload. `recipes`: a
 --- profession window's read, { profession, known }.
 local function capture(reason, recipes)
@@ -326,11 +369,9 @@ local function capture(reason, recipes)
         end
     end
     -- Keybinds and what each bar key casts: only the player sees them on
-    -- Guildie unless they make them public.
-    local okBinds, binds = pcall(ns.readKeybinds)
-    if okBinds and binds and #binds.list > 0 then
-        character.keybinds = { capturedAt = now, set = binds.set, list = binds.list }
-    end
+    -- Guildie unless they make them public. Keep the last read if action bar
+    -- slots weren't loaded yet (login or logout).
+    character.keybinds = ns.readKeybindList(character.keybinds, now)
     if ns.reconcileDeliveries then ns.reconcileDeliveries(character) end
     GuildieDB.characters[guid] = character
     -- What the helper uploads, as-is: { version, characters = [ ... ] }.
@@ -384,6 +425,17 @@ local function captureQuests()
     character.completedQuestIds = completedQuestIDs(character.completedQuestIds)
 end
 ns.captureQuests = captureQuests
+
+--- Bindings or action bars changed: update the saved read only (like bags and
+--- quests; the payload catches up on logout or the next full read, so changes
+--- made during play are saved even if logout clears action bar slots).
+local function captureKeybinds()
+    local guid = UnitGUID("player")
+    local character = guid and GuildieDB.characters and GuildieDB.characters[guid]
+    if not character then return capture("keybinds") end
+    character.keybinds = ns.readKeybindList(character.keybinds, GetServerTime())
+end
+ns.captureKeybinds = captureKeybinds
 
 local function recordQuestTurnIn(id)
     if not ns.validCompletedQuestID(id) then return end
@@ -506,6 +558,8 @@ local EVENTS = {
     QUEST_LOG_UPDATE = "quests",
     QUEST_TURNED_IN = "quests",
     QUEST_QUERY_COMPLETE = "quests",
+    UPDATE_BINDINGS = "keybinds",
+    ACTIONBAR_SLOT_CHANGED = "keybinds",
     PLAYER_LOGOUT = "all",
 }
 
@@ -518,6 +572,8 @@ local function run(kind, event)
         captureInventory()
     elseif kind == "quests" then
         captureQuests()
+    elseif kind == "keybinds" then
+        captureKeybinds()
     elseif kind == "trainer" then
         captureTrainer(event)
     else
