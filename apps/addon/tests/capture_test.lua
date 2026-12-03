@@ -459,6 +459,57 @@ test("keybinds: every bound key, with what bar buttons hold", function()
     _G.ActionButton2 = nil
 end)
 
+test("keybinds: logout with empty action slots keeps the last good read, including changes made during play", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+            { "SHAPESHIFTBUTTON1", "BINDING_HEADER_ACTIONBAR", "ALT-1" },
+        },
+        actions = { [1] = { "spell", 585, 135924 } },
+        spells = { [585] = "Smite", [139] = "Renew", [1234] = "Shadowform" },
+        forms = { [1] = { 136200, false, true, 1234 } },
+    })
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    -- Drag a new spell onto slot 1 and rebind a key during play.
+    state.time = state.time + 30
+    state.actions = { [1] = { "spell", 139, 135953 } }
+    state.bindings[1] = { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "E" }
+    wow.fire("ACTIONBAR_SLOT_CHANGED")
+    local updatedAt = state.time
+    -- On logout, action bar slots clear while bindings (and even stance info) still answer.
+    state.time = state.time + 60
+    state.actions = {}
+    wow.fire("PLAYER_LOGOUT")
+    local binds = payload(state.db).characters[1].keybinds
+    eq(binds.capturedAt, updatedAt, "keeps the last good read's timestamp")
+    local byKey = {}
+    for _, b in ipairs(binds.list) do byKey[b.key] = b end
+    eq(byKey["1"].action.name, "Renew", "gameplay bar change survived empty logout")
+    eq(byKey.E.command, "MOVEFORWARD", "gameplay keybind change survived empty logout")
+    -- Even when every action (including stance) clears on logout, the good read stays.
+    state.time = state.time + 10
+    state.forms = {}
+    wow.fire("PLAYER_LOGOUT")
+    eq(payload(state.db).characters[1].keybinds.capturedAt, updatedAt)
+end)
+
+test("keybinds: a character with no actions yet still uploads its bound keys", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+        },
+        actions = {},
+    })
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local binds = payload(state.db).characters[1].keybinds
+    eq(#binds.list, 2)
+    eq(binds.list[2].action, nil)
+end)
+
 test("addons: a client that can't list them keeps the last list", function()
     local state = lich({
         addons = false,

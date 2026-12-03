@@ -30,6 +30,7 @@ import { backupNotice, backupNoticeText, NOTICE_WINDOW_MS } from "./shared/backu
 import { keepBuild } from "./shared/fishing";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
 import type { ItemInfo } from "./shared/itemInfo";
+import { keepExistingKeybinds } from "./shared/keybinds";
 import { mergeCompletedQuestIds } from "./shared/quests";
 import { addonRecipes, type PackedAddonRecipes, packAddonRecipes } from "./shared/recipeStatus";
 import { type Rules, type UpgradeMember, upgradeRules } from "./shared/upgrades";
@@ -488,7 +489,12 @@ async function storeKeybinds(
 		.query("characterKeybinds")
 		.withIndex("by_slug", (q) => q.eq("flavor", key.flavor).eq("region", key.region).eq("slug", key.slug))
 		.unique();
-	if (existing && existing.userId === userId && existing.capturedAt >= keybinds.capturedAt) return;
+	if (existing && existing.userId === userId) {
+		if (existing.capturedAt >= keybinds.capturedAt) return;
+		// Login/logout reads on Forever can return bound keys with empty action
+		// slots; keep the last good read (including for older addons).
+		if (keepExistingKeybinds(existing.list, keybinds.list)) return;
+	}
 	const row = { userId, ...key, ...keybinds, receivedAt: now };
 	if (existing) await ctx.db.replace(existing._id, row);
 	else await ctx.db.insert("characterKeybinds", row);

@@ -131,6 +131,37 @@ function keyRank(base: string) {
 }
 
 /**
+ * Commands whose action comes from WoW's action bar slots (GetActionInfo):
+ * Blizzard's bars and action bar addon buttons ("CLICK BT4Button1:LeftButton").
+ */
+export function isBarCommand(command: string) {
+	return /^(?:ACTIONBUTTON|MULTIACTIONBAR[1-7]BUTTON)\d+$/.test(command) || command.startsWith("CLICK ");
+}
+
+/**
+ * Whether an incoming keybinds read looks like a logout / early-login read
+ * where action bar slots weren't loaded yet, so the existing read should stay.
+ * Keeps `existing` when `incoming` is empty, loses every action, or keeps bar
+ * bindings while losing every action on them (even if a stance or direct SPELL
+ * bind survived).
+ */
+export function keepExistingKeybinds(existing: readonly Keybind[], incoming: readonly Keybind[]) {
+	if (!existing.length) return false;
+	if (!incoming.length) return true;
+	const existingHasAction = existing.some((b) => b.action !== undefined);
+	if (existingHasAction && !incoming.some((b) => b.action !== undefined)) return true;
+	const existingHasBarAction = existing.some((b) => b.action !== undefined && isBarCommand(b.command));
+	if (
+		existingHasBarAction &&
+		incoming.some((b) => isBarCommand(b.command)) &&
+		!incoming.some((b) => b.action !== undefined && isBarCommand(b.command))
+	) {
+		return true;
+	}
+	return false;
+}
+
+/**
  * Binds sorted the way the list shows them: abilities (anything with an
  * action) first, by key; then the rest by section and key. On the same key,
  * no modifier before modifiers.
