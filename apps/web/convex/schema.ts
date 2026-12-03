@@ -407,6 +407,15 @@ export default defineSchema({
 		createdAt: v.number(),
 		lastUsedAt: v.optional(v.number()),
 		/**
+		 * The Windows app version on this device and when it last checked in
+		 * (helper.takeToasts, about every minute; written at most hourly).
+		 * Apps before 0.4.4 don't say: no version. `liveSync`: its live sync
+		 * state then ("receiving", "searching", "stale", "off", ...).
+		 */
+		appVersion: v.optional(v.string()),
+		appSeenAt: v.optional(v.number()),
+		liveSync: v.optional(v.string()),
+		/**
 		 * When this computer last backed up or restored the player's UI
 		 * (backups.ts): a newer backup from another computer is mentioned in game.
 		 */

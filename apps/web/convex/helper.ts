@@ -68,7 +68,13 @@ export const listTokens = query({
 			.query("helperTokens")
 			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.collect();
-		return tokens.map(({ _id, label, createdAt, lastUsedAt }) => ({ _id, label, createdAt, lastUsedAt }));
+		return tokens.map(({ _id, label, createdAt, lastUsedAt, appVersion }) => ({
+			_id,
+			label,
+			createdAt,
+			lastUsedAt,
+			appVersion,
+		}));
 	},
 });
 
@@ -95,12 +101,31 @@ export async function tokenOwner(ctx: QueryCtx, token: string) {
  * notifications, each once (notifications.ts takeToasts). null: unknown token.
  */
 export const takeToasts = mutation({
-	args: { token: v.string(), optIn: v.optional(v.array(v.string())) },
-	handler: async (ctx, { token, optIn }) => {
+	args: {
+		token: v.string(),
+		optIn: v.optional(v.array(v.string())),
+		appVersion: v.optional(v.string()),
+		live: v.optional(v.string()),
+	},
+	handler: async (ctx, { token, optIn, appVersion, live }) => {
 		const row = await tokenOwner(ctx, token);
-		return row ? await takeToastsFor(ctx, row.userId, optIn?.slice(0, 20)) : null;
+		if (!row) return null;
+		// Which app this device runs and whether live sync reads the game, for the guild map's hints.
+		const now = Date.now();
+		const liveSync = live?.slice(0, 20);
+		if (
+			row.appVersion !== appVersion ||
+			row.liveSync !== liveSync ||
+			!row.appSeenAt ||
+			now - row.appSeenAt > APP_SEEN_WRITE_MS
+		)
+			await ctx.db.patch(row._id, { appVersion, liveSync, appSeenAt: now });
+		return await takeToastsFor(ctx, row.userId, optIn?.slice(0, 20));
 	},
 });
+
+/** How stale helperTokens.appSeenAt may get before takeToasts writes it again. */
+const APP_SEEN_WRITE_MS = 60 * 60_000;
 
 /** For the helper to check its token: who it belongs to and which characters it can upload. */
 export const whoami = query({
