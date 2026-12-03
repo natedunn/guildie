@@ -336,7 +336,9 @@ export const requestSync = mutation({
 	handler: async (ctx, { guildId }) => {
 		await requireUserId(ctx);
 		const guild = await ctx.db.get(guildId);
-		if (!guild) throw new ConvexError("No such guild");
+		if (!guild || !(await access(ctx, guild)).isMember) {
+			throw new ConvexError("Only guild members can refresh guild data");
+		}
 		const now = Date.now();
 		if (guild.rosterSyncedAt && now - guild.rosterSyncedAt < MANUAL_SYNC_COOLDOWN_MS) {
 			throw new ConvexError("Synced a few minutes ago. Try again later.");
@@ -353,7 +355,7 @@ export const requestSync = mutation({
 	},
 });
 
-/** The sidebar's sync row: when a guild last synced, a sync in flight, the last error. */
+/** When a guild last synced, a sync in flight, and the last error. */
 export const syncStatus = query({
 	args: { region: vRegion, slug: v.string() },
 	handler: async (ctx, { region, slug }) => {

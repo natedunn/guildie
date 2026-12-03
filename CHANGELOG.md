@@ -15,6 +15,19 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### New
+
+- **Guildie:** Export your account and character data as JSON, or permanently delete your Guildie account (without affecting guild rosters or guild history), under Settings → Data & account.
+
+### Improvements
+
+- **Guildie:** Reorganized Settings with a grouped sidebar (and compact tabs on phones) across focused pages — Characters, Privacy, Guilds, Data & account, Addon, Windows app, AI apps, and Experimental — with tighter copy and unified setting cards.
+- **Guildie:** Moved the manual guild sync button out of the sidebar into Settings → Guilds as a per-guild "Refresh data" button, freeing up sidebar space.
+
+### Fixes
+
+- **App, Addon:** Bumped the bundled addon version to 0.29.0 so anyone who missed the 0.4 addon update gets the latest addon installed automatically.
+
 ## 0.4.3
 
 ### Improvements

@@ -38,11 +38,25 @@ test("only preferences.ts writes characterPreferences", () => {
 	}
 });
 
-test("nothing deletes or replaces preferences", () => {
+test("nothing replaces preferences, and only deleteForUser deletes them", () => {
 	const prefs = files.find((f) => f.name === "preferences.ts");
 	assert.ok(prefs);
-	for (const { method } of writes(prefs.text)) {
-		assert.ok(method === "insert" || method === "patch", `preferences.ts calls ctx.db.${method}`);
+	const deleteStart = prefs.text.indexOf("export async function deleteForUser");
+	assert.ok(deleteStart >= 0, "found deleteForUser in preferences.ts");
+	const deleteEnd = prefs.text.indexOf("\nexport ", deleteStart + 1);
+	const outsideDelete =
+		deleteEnd >= 0 ? prefs.text.slice(0, deleteStart) + prefs.text.slice(deleteEnd) : prefs.text.slice(0, deleteStart);
+	const deleteBody = deleteEnd >= 0 ? prefs.text.slice(deleteStart, deleteEnd) : prefs.text.slice(deleteStart);
+	for (const { method } of writes(outsideDelete)) {
+		assert.ok(method === "insert" || method === "patch", `preferences.ts calls ctx.db.${method} outside deleteForUser`);
+	}
+	for (const { method } of writes(deleteBody)) {
+		assert.equal(method, "delete", `deleteForUser calls ctx.db.${method}`);
+	}
+	// Only account deletion (account.ts) may call deleteForUser.
+	for (const { name, text } of files) {
+		if (name === "preferences.ts" || name === "account.ts") continue;
+		assert.doesNotMatch(text, /\bdeleteForUser\b/, `${name} calls deleteForUser`);
 	}
 });
 
