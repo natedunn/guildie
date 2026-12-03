@@ -22,6 +22,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 ### Improvements
 
 - **Guildie:** Reorganized Settings with a grouped sidebar (and compact tabs on phones) across focused pages — Characters, Privacy, Guilds, Data & account, Addon, Windows app, AI apps, and Experimental — with tighter copy and unified setting cards.
+- **Guildie:** Moved the manual guild sync button out of the sidebar into Settings → Guilds as a per-guild "Refresh data" button, freeing up sidebar space.
 
 ### Fixes
 

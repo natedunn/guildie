@@ -8,8 +8,7 @@ import { shareMeta } from "@/lib/share";
 
 // A guild's pages: the roster (index) and what the guild can craft
 // (crafting), under one header with the guild's facts. The sidebar
-// switches between them (no tabs here); its footer has the sync row
-// (components/sync-button.tsx).
+// switches between them (no tabs here).
 export const Route = createFileRoute("/g/$region/$slug")({
 	loader: async ({ context, params }) => {
 		const data = await context.queryClient.ensureQueryData(
