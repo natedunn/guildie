@@ -119,6 +119,14 @@ local function text(template, width)
 end
 
 local function heightOf(row)
+    -- A frame's real height: templates set their own (a check box is 32px
+    -- tall, a radio button 16px), and the next row hangs off its bottom, so
+    -- a guess here leaves the last rows past the end of the scroll range.
+    local el = row.el
+    if el.GetObjectType and el:GetObjectType() ~= "FontString" then
+        local h = el:GetHeight()
+        if h and h > 0 then return h end
+    end
     if row.height then return row.height end
     local h = row.el.GetStringHeight and row.el:GetStringHeight()
     if h and h > 0 then return h end

@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Fixes
+
+- **Addon:** The Settings tab in the Guildie window scrolls all the way to its last options; on smaller screens the bottom ones used to be cut off.
+
 ## 0.4.3
 
 ### Improvements

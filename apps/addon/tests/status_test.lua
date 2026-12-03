@@ -261,6 +261,24 @@ test("scrolling happens only on overflow, switching pages resets offset", functi
     eq(large.scroll.ScrollBar:IsShown(), large.body:GetHeight() > large.scroll:GetHeight())
 end)
 
+test("the scroll range counts each row's real height (check boxes are 32px)", function()
+    local _, w = open({screenHeight = 480}, data(nil))
+    w:selectPage("settings")
+    local before = w.body:GetHeight()
+    local boxes = 0
+    for _, row in ipairs(w.settingsRows) do
+        if row.height == 26 and rawget(row.el, "checked") ~= nil then
+            row.el.GetObjectType = function() return "CheckButton" end
+            row.el:SetSize(32, 32)
+            if row.el:IsShown() then boxes = boxes + 1 end
+        end
+    end
+    w:selectPage("settings")
+    eq(w.body:GetHeight(), before + boxes * 6)
+    w.scroll.scripts.OnMouseWheel(w.scroll, -100)
+    eq(w.scroll:GetVerticalScroll(), w.body:GetHeight() - w.scroll:GetHeight())
+end)
+
 test("live sync: changes since the last reload read as sent, problems as problems", function()
     local ns, w = open({}, data(entry({level = 20})))
     ns.livePixels.set("enabled", true)
