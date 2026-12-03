@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.4
+
 ### New
 
 - **Guildie:** Export your account and character data as JSON, or permanently delete your Guildie account (without affecting guild rosters or guild history), under Settings → Data & account.
