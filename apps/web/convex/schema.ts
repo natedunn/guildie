@@ -439,7 +439,9 @@ export default defineSchema({
 		 * still says "Connected" instead of "expired".
 		 */
 		collectedAt: v.optional(v.number()),
-	}).index("by_code", ["code"]),
+	})
+		.index("by_code", ["code"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * One-time codes the desktop app swaps for a signed-in session in its own
@@ -450,7 +452,9 @@ export default defineSchema({
 		codeHash: v.string(),
 		userId: v.id("users"),
 		expiresAt: v.number(),
-	}).index("by_codeHash", ["codeHash"]),
+	})
+		.index("by_codeHash", ["codeHash"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * The latest in-game snapshot per character, uploaded by the helper from
@@ -524,7 +528,9 @@ export default defineSchema({
 		/** Additive completion confirmations from the addon; never removed by an older upload. */
 		completedQuestIds: v.optional(v.array(v.number())),
 		deliveryIds: v.optional(v.array(v.string())),
-	}).index("by_slug", ["flavor", "region", "slug"]),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * Blizzard's id and name for each class's talent trees, learned from synced

@@ -245,6 +245,16 @@ async function removeRows(ctx: MutationCtx, rows: Doc<"uiBackups">[]) {
 	if (rows.length) await ctx.scheduler.runAfter(0, internal.backups.deleteObjects, { keys: rows.map((r) => r.key) });
 }
 
+/** Account deletion: remove every UI backup row for this user and schedule R2 cleanup. */
+export async function removeAllForUser(ctx: MutationCtx, userId: Id<"users">) {
+	const rows = await ctx.db
+		.query("uiBackups")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.collect();
+	await removeRows(ctx, rows);
+	return rows.length;
+}
+
 export const expire = internalMutation({
 	args: { id: v.id("uiBackups") },
 	handler: async (ctx, { id }) => {

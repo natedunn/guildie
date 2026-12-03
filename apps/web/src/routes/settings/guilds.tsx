@@ -6,7 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useState } from "react";
-import { SectionTitle } from "@/components/page-header";
+import { SettingsEmpty, SettingsGroup, SettingsSection } from "@/components/settings-ui";
 import { Switch } from "@/components/ui/switch";
 
 // Settings → Guilds: the guilds your characters are in. The owner (the
@@ -20,31 +20,27 @@ function GuildSettings() {
 	const { data: viewer } = useSuspenseQuery(convexQuery(api.users.viewer, {}));
 	if (!viewer) return null;
 	return (
-		<div className="max-w-3xl pb-12">
-			<SectionTitle>Your guilds</SectionTitle>
-			<p className="mt-1 text-[0.8125rem] text-muted-foreground">
-				Found from your characters each time you sign in. The guild master's player owns a guild on Guildie and can make
-				it members only.
-			</p>
+		<SettingsSection
+			title="Your guilds"
+			description="Found from your claimed characters. The guild master's player controls visibility."
+		>
 			{viewer.guilds.length === 0 ? (
-				<p className="mt-3 rounded-[var(--card-radius)] border border-dashed border-border px-3.5 py-3 text-[0.8125rem] text-muted-foreground">
-					None yet. Your guilds show up here once Guildie finds them from your characters.
-				</p>
+				<SettingsEmpty>No guilds yet. Guilds appear here once Guildie finds them from your characters.</SettingsEmpty>
 			) : (
-				<ul className="surface-card mt-3 divide-y divide-border">
+				<SettingsGroup>
 					{viewer.guilds.map((g) => (
-						<li key={g._id} className="px-3.5 py-3 text-[0.8125rem]">
+						<div key={g._id} className="px-3.5 py-3">
 							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 								<Link
 									to="/g/$region/$slug"
 									params={{ region: g.region, slug: g.slug }}
-									className="font-medium hover:underline underline-offset-4"
+									className="font-medium underline-offset-4 hover:underline"
 								>
 									{g.name}
 								</Link>
-								<span className="num flex items-center gap-2 text-muted-foreground">
+								<span className="num flex items-center gap-2 text-xs text-muted-foreground">
 									{g.region.toUpperCase()} · {g.memberCount} members
-									{g.isOwner && <span className="pill px-2 py-0">You own it</span>}
+									{g.isOwner && <span className="pill px-2 py-0">Owner</span>}
 								</span>
 							</div>
 							{g.isOwner ? (
@@ -52,15 +48,15 @@ function GuildSettings() {
 							) : (
 								<p className="mt-1 text-muted-foreground">
 									{g.visibility === "members"
-										? "Members only: only its members can see it."
-										: "Public: anyone with the link can see it."}
+										? "Members only — hidden from search and non-members."
+										: "Public — anyone with the link can view."}
 								</p>
 							)}
-						</li>
+						</div>
 					))}
-				</ul>
+				</SettingsGroup>
 			)}
-		</div>
+		</SettingsSection>
 	);
 }
 
@@ -68,9 +64,16 @@ function MembersOnly({ guildId, on }: { guildId: Id<"guilds">; on: boolean }) {
 	const setVisibility = useMutation(api.guilds.setVisibility);
 	const [error, setError] = useState<string | null>(null);
 	return (
-		<label className="mt-3 flex items-start gap-3">
+		<label className="mt-3 flex items-start justify-between gap-4 border-t border-border/70 pt-3">
+			<span className="min-w-0 flex-1">
+				<span className="block font-medium text-foreground">Members only</span>
+				<span className="mt-0.5 block text-muted-foreground">
+					Restrict roster, crafting, and characters to guild members and hide from search.
+				</span>
+				{error && <span className="mt-1 block text-xs text-destructive">{error}</span>}
+			</span>
 			<Switch
-				className="mt-0.5"
+				className="mt-0.5 flex-none"
 				checked={on}
 				onCheckedChange={async (checked) => {
 					setError(null);
@@ -81,14 +84,6 @@ function MembersOnly({ guildId, on }: { guildId: Id<"guilds">; on: boolean }) {
 					}
 				}}
 			/>
-			<span>
-				Members only
-				<span className="block text-muted-foreground">
-					Only people who've claimed a character in this guild can see its roster, crafting and characters, and it
-					doesn't show up in search. Off: anyone with the link or the guild's name can look.
-				</span>
-				{error && <span className="mt-1 block text-destructive">{error}</span>}
-			</span>
 		</label>
 	);
 }

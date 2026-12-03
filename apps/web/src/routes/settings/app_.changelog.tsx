@@ -25,7 +25,7 @@ function Changelog() {
 	const page = Route.useSearch().page ?? 1;
 	const { data, isPending, isError } = useReleaseNotes(page, PER_PAGE);
 	return (
-		<div className="max-w-3xl pb-12">
+		<div>
 			<SectionTitle>Releases</SectionTitle>
 			{isPending ? (
 				<p className="mt-2 text-[0.8125rem] text-muted-foreground">Loading…</p>

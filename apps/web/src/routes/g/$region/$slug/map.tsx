@@ -138,7 +138,7 @@ function MapPage() {
 				</Tabs>
 				<p className="text-[0.8125rem] text-muted-foreground">
 					Live sync from the Guildie app, updated every few minutes.{" "}
-					<Link to="/settings" hash="privacy" className="text-foreground underline underline-offset-4">
+					<Link to="/settings/privacy" className="text-foreground underline underline-offset-4">
 						Hide yours
 					</Link>
 				</p>

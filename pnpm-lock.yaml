@@ -9,7 +9,7 @@ overrides:
 
 patchedDependencies:
   '@convex-dev/auth':
-    hash: 5f1e3f6b9e2f8668f5dac95644dc0cf123b6cd424e6f9f0e374fedb295ba10c3
+    hash: 06fd1356936ab59417dea27ca0c7bfec7b8ff5c198765f57ee42d3c0ba6cac54
     path: patches/@convex-dev__auth.patch
 
 importers:
@@ -94,7 +94,7 @@ importers:
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@convex-dev/auth':
         specifier: 2.0.0
-        version: 2.0.0(patch_hash=5f1e3f6b9e2f8668f5dac95644dc0cf123b6cd424e6f9f0e374fedb295ba10c3)(convex@1.49.0(react@19.3.1))(hono@4.13.18)(prettier@3.9.10)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
+        version: 2.0.0(patch_hash=06fd1356936ab59417dea27ca0c7bfec7b8ff5c198765f57ee42d3c0ba6cac54)(convex@1.49.0(react@19.3.1))(hono@4.13.18)(prettier@3.9.10)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
       '@convex-dev/react-query':
         specifier: ^0.1.0
         version: 0.1.0(@tanstack/react-query@5.107.1(@types/react@19.3.0)(react@19.3.1))(convex@1.49.0(react@19.3.1))
@@ -4358,7 +4358,7 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261110.1': {}
 
-  '@convex-dev/auth@2.0.0(patch_hash=5f1e3f6b9e2f8668f5dac95644dc0cf123b6cd424e6f9f0e374fedb295ba10c3)(convex@1.49.0(react@19.3.1))(hono@4.13.18)(prettier@3.9.10)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)':
+  '@convex-dev/auth@2.0.0(patch_hash=06fd1356936ab59417dea27ca0c7bfec7b8ff5c198765f57ee42d3c0ba6cac54)(convex@1.49.0(react@19.3.1))(hono@4.13.18)(prettier@3.9.10)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)':
     dependencies:
       '@convex-dev/batch-worker': 0.3.6(convex@1.49.0(react@19.3.1))(hono@4.13.18)(prettier@3.9.10)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
       '@convex-dev/rate-limiter': 0.3.2(convex@1.49.0(react@19.3.1))(react@19.3.1)

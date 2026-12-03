@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 
 /**
@@ -97,6 +97,28 @@ export async function moveLegacy(ctx: MutationCtx, claim: Doc<"ownedCharacters">
 	}
 	await ctx.db.patch(claim._id, { statPriority: undefined, gearPreference: undefined, dismissedItems: undefined });
 	return true;
+}
+
+/** Every preference row this player has saved (account export). */
+export async function allForUser(ctx: QueryCtx, userId: Id<"users">) {
+	return await ctx.db
+		.query("characterPreferences")
+		.withIndex("by_user_slug", (q) => q.eq("userId", userId))
+		.collect();
+}
+
+/**
+ * Remove every preference row for a player who is deleting their own account
+ * (account.ts). Only account deletion calls this; sync, claims and background
+ * jobs never delete preferences (preferences.test.ts).
+ */
+export async function deleteForUser(ctx: MutationCtx, userId: Id<"users">) {
+	const rows = await ctx.db
+		.query("characterPreferences")
+		.withIndex("by_user_slug", (q) => q.eq("userId", userId))
+		.collect();
+	for (const row of rows) await ctx.db.delete(row._id);
+	return rows.length;
 }
 
 /**
