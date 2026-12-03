@@ -63,6 +63,17 @@ export type Status = {
 	update?: UpdateState;
 };
 
+/**
+ * Every call to the site says which app version made it (X-Guildie-App): the
+ * site keeps it per device (helperTokens.appVersion) to tell players when an
+ * update is waiting for a restart.
+ */
+const appFetch = (url: string, init: RequestInit) =>
+	net.fetch(url, {
+		...init,
+		headers: { ...(init.headers as Record<string, string> | undefined), "X-Guildie-App": app.getVersion() },
+	});
+
 const TICK_MS = 2_000;
 const RETRY_MS = 60_000;
 /** How often to ask for notifications while connected. */
@@ -130,7 +141,7 @@ export class Connection {
 		const saved = loadToken(origin);
 		// Electron's network stack: the system's proxy and certificates, and
 		// *.localhost's self-signed certificate (see main.ts).
-		this.api = new Api(origin, saved?.token, (url, init) => net.fetch(url, init));
+		this.api = new Api(origin, saved?.token, appFetch);
 		this.sync = new SyncEngine(
 			this.api,
 			settings.wow,
@@ -349,7 +360,8 @@ export class Connection {
 	private async checkNotifications() {
 		try {
 			const optIn = settings.notifyOn("itemsMailed") ? ["itemsMailed"] : [];
-			for (const n of (await this.api.notifications(optIn)) ?? [])
+			const live = this.pixels && this.pixelsEnabled ? (this.pixelStatus ?? "waiting") : "off";
+			for (const n of (await this.api.notifications(optIn, live)) ?? [])
 				this.onSiteNotification(n.text, this.origin + n.link);
 		} catch (e) {
 			this.log(`Couldn't check notifications: ${(e as Error).message}`);
@@ -382,7 +394,7 @@ export class Connection {
 		if (account !== undefined && (typeof account !== "string" || account.length > 100))
 			throw new Error("Invalid account name.");
 		if (token === this.api.token && this.account) return;
-		const me = await new Api(this.origin, token, (url, init) => net.fetch(url, init)).me();
+		const me = await new Api(this.origin, token, appFetch).me();
 		if (!me) throw new Error("Guildie didn't accept that token.");
 		this.sync.reset();
 		this.api.token = token;

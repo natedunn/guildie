@@ -144,6 +144,8 @@ function MapPage() {
 				</p>
 			</div>
 
+			{data.hint && data.hint !== "hidden" && <NotOnMap hint={data.hint} />}
+
 			{/* Wide screens: .guild-map-stage (app.css) sits abspos inside this flex-1 box so 100cqh is
 			    always definite. The map fills the stage height in its own aspect ratio, and the list fills
 			    the remaining width beside it. Short windows fall back to min-h-88 and scroll the pane. */}
@@ -204,6 +206,51 @@ function MapPage() {
 				Map art from World of Warcraft, © Blizzard Entertainment.
 			</p>
 		</div>
+	);
+}
+
+type Hint = Exclude<
+	Extract<NonNullable<FunctionReturnType<typeof api.locations.forGuild>>, { hidden: false }>["hint"],
+	null | "hidden"
+>;
+
+/** Why you aren't on the map yet, from your Windows app's last check-in (locations.ts whyNotOnMap). */
+function NotOnMap({ hint }: { hint: Hint }) {
+	const link = "text-foreground underline underline-offset-4";
+	return (
+		<p className="surface-card px-3.5 py-2.5 text-[0.8125rem] text-muted-foreground">
+			<span className="font-medium text-foreground">You're not on the map yet. </span>
+			{hint === "app" ? (
+				<>
+					Players show up while they play with the Guildie app for Windows and live sync on.{" "}
+					<Link to="/settings/app" className={link}>
+						Get the app
+					</Link>
+				</>
+			) : hint === "restart" ? (
+				<>
+					Your Guildie app may have an update waiting: quit it from the tray and open it again, then restart the game so
+					the new addon loads.
+				</>
+			) : hint === "live-off" ? (
+				<>
+					Live sync is off. In game, open Guildie's settings, choose{" "}
+					<span className="text-foreground">Live, as you play</span> and type /reload; the app's switch is under{" "}
+					<Link to="/settings/addon" className={link}>
+						Settings → Addon
+					</Link>
+					.
+				</>
+			) : (
+				<>
+					Your Guildie app isn't reading the game right now. Keep the Guildie square uncovered and the game in front;{" "}
+					<Link to="/settings/addon" className={link}>
+						Settings → Addon
+					</Link>{" "}
+					shows what live sync is doing.
+				</>
+			)}
+		</p>
 	);
 }
 

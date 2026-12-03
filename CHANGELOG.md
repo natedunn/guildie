@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Improvements
+
+- **Guildie, App:** If you're not on your guild's map, the Map page says why: the app has an update waiting for a restart, live sync is off, or the app can't find the Guildie square in game.
+
 ## 0.4.3
 
 ### Improvements
