@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { ownCharacters } from "./mcp";
 import { vRegion } from "./schema";
-import { HOUSE_IDS, type Home, homesOf, WANTED_MS } from "./shared/auctions";
+import { HOUSE_IDS, type Home, homesOf, rankByName, WANTED_MS } from "./shared/auctions";
 import type { Region } from "./shared/wow";
 
 // Auction house prices (docs/auction-house.md). They come from Forever AH
@@ -102,7 +102,7 @@ export const namesLike = internalQuery({
 			.withSearchIndex("search_name", (q) => q.search("name", text).eq("region", region))
 			.take(40);
 		const seen = new Map<number, string>();
-		for (const r of rows) if (r.name && !seen.has(r.itemId)) seen.set(r.itemId, r.name);
+		for (const r of rankByName(text, rows, () => 0)) if (r.name && !seen.has(r.itemId)) seen.set(r.itemId, r.name);
 		return [...seen].slice(0, 20).map(([itemId, name]) => ({ itemId, name }));
 	},
 });
@@ -186,10 +186,11 @@ export const market = query({
 				.take(SEARCH_MAX);
 			const key = (r: Doc<"auctionPrices">) =>
 				sort === "median" ? (r.medianUnit ?? 0) : sort === "change" ? (r.changePct ?? 0) : (r.listings ?? 0);
-			if (sort === "name") hits.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
-			else hits.sort((a, b) => key(b) - key(a));
-			total = hits.length;
-			rows = hits.slice(from, from + MARKET_PAGE_SIZE);
+			const ranked = rankByName(text, hits, (a, b) =>
+				sort === "name" ? (a.name ?? "").localeCompare(b.name ?? "") : key(b) - key(a),
+			);
+			total = ranked.length;
+			rows = ranked.slice(from, from + MARKET_PAGE_SIZE);
 		} else {
 			const index = sort === "median" ? "by_house_median" : sort === "change" ? "by_house_change" : "by_house_listings";
 			const taken =
