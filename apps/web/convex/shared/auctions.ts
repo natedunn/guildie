@@ -284,6 +284,36 @@ export function money(copper: number, short = false) {
 	return (short ? parts.slice(0, 2) : parts).join(" ");
 }
 
+// ---- Searching by name -----------------------------------------------------------------
+
+const words = (text: string) =>
+	fold(text)
+		.replace(/['’]/g, "")
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+
+/**
+ * How well a name matches a search: 0 the exact name, 1 every word of the search
+ * (each the start of a word in the name), 2 only some. Convex's search index
+ * matches any word, so "white bandit mask" also finds White Spider Meat.
+ */
+export function nameMatch(text: string, name: string | undefined): 0 | 1 | 2 {
+	const want = words(text);
+	const have = words(name ?? "");
+	if (want.length && want.join(" ") === have.join(" ")) return 0;
+	return want.length && want.every((w) => have.some((h) => h.startsWith(w))) ? 1 : 2;
+}
+
+/**
+ * Search hits that match every word, the exact name first, each group in `order`;
+ * only when none match every word, all of them in `order`.
+ */
+export function rankByName<T extends { name?: string }>(text: string, hits: T[], order: (a: T, b: T) => number): T[] {
+	const scored = hits.map((hit) => ({ hit, match: nameMatch(text, hit.name) }));
+	const best = scored.some((s) => s.match < 2) ? scored.filter((s) => s.match < 2) : scored;
+	return best.sort((a, b) => a.match - b.match || order(a.hit, b.hit)).map((s) => s.hit);
+}
+
 // ---- Naming items ---------------------------------------------------------------------
 
 export type Candidate = { itemId: number; name: string };

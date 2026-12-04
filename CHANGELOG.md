@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Fixes
+
+- **Guildie:** Auction house search now shows items matching every word you typed, with the exact name first, instead of anything matching any one word.
+
 ## 0.4.4
 
 ### New
