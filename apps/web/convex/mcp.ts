@@ -519,7 +519,10 @@ export const character = internalQuery({
 			}
 			if (b.priority) lines.push(`${b.label ? `${b.label} s` : "S"}tat priority: ${priorityLine(b.priority, true)}`);
 		}
-		if (specs.off) {
+		// Two builds of the same tree make one spec for suggestions (shared/upgrades.ts specsFor).
+		const topTree = (trees: { name: string; points: number }[]) =>
+			[...trees].sort((a, b) => b.points - a.points)[0]?.name;
+		if (specs.off && specs.main && topTree(specs.off.trees) !== topTree(specs.main.trees)) {
 			lines.push(
 				"Gear suggestions count the main spec's upgrades as upgrades and the off spec's as possible ones, whichever spec they're in.",
 			);
