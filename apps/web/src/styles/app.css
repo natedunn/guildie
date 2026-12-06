@@ -283,6 +283,19 @@ select:not([multiple]) {
 	}
 }
 
+/* The roster's member panel (components/roster/member-panel.tsx) is fixed
+   to the right of the window, full height; the pane makes room for it so the
+   table and the pane's scrollbar stay in view. Phones get it as a bottom sheet. */
+@media (min-width: 48rem) {
+	.app-content:has(.member-panel) {
+		margin-right: 360px;
+	}
+	/* The web's breadcrumb bar stops where the panel starts. */
+	.app-main:has(.member-panel) .app-titlebar {
+		right: 360px;
+	}
+}
+
 /* Class colors are the game's; a touch of white keeps Shaman blue legible. */
 .class-color {
 	color: color-mix(in oklab, var(--class) 88%, white);

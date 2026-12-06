@@ -638,11 +638,11 @@ function useLocalResults(typed: string) {
 			add({
 				id: id("stats"),
 				group: "pages",
-				title: "Roster: stats",
+				title: "Roster: raid",
 				subtitle: sub,
 				visual: { kind: "icon", name: "chart" },
-				nav: route("/g/$region/$slug", p, { view: "stats" }),
-				keywords: ["stat priority", "talents", "specs"],
+				nav: route("/g/$region/$slug", p, { view: "raid" }),
+				keywords: ["stat priority", "talents", "specs", "dual spec"],
 			});
 			add({
 				id: id("gearview"),
@@ -656,11 +656,11 @@ function useLocalResults(typed: string) {
 			add({
 				id: id("profs"),
 				group: "pages",
-				title: "Roster: professions",
+				title: "Roster: crafting",
 				subtitle: sub,
 				visual: { kind: "icon", name: "anvil" },
-				nav: route("/g/$region/$slug", p, { view: "professions" }),
-				keywords: ["skills", "crafters"],
+				nav: route("/g/$region/$slug", p, { view: "crafting" }),
+				keywords: ["professions", "skills", "crafters"],
 			});
 			if (member) {
 				add(
