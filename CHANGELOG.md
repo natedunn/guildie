@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.6
+
 ### Improvements
 
 - **Guildie, Addon:** Gear that only helps a guildmate's other dual-spec build now says "off-spec upgrade" on item tooltips and the item panel, instead of looking like any other possible upgrade.
