@@ -55,7 +55,7 @@ function PreferencesPage() {
 					title="Main spec"
 					description={
 						<>
-							Gear suggestions count the main spec's as upgrades and the off spec's as possible upgrades, whichever{" "}
+							Gear suggestions count the main spec's as upgrades and the off spec's as off-spec upgrades, whichever{" "}
 							{c.name} is in.
 						</>
 					}

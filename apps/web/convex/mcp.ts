@@ -524,7 +524,7 @@ export const character = internalQuery({
 			[...trees].sort((a, b) => b.points - a.points)[0]?.name;
 		if (specs.off && specs.main && topTree(specs.off.trees) !== topTree(specs.main.trees)) {
 			lines.push(
-				"Gear suggestions count the main spec's upgrades as upgrades and the off spec's as possible ones, whichever spec they're in.",
+				"Gear suggestions count the main spec's upgrades as upgrades and the off spec's as off-spec upgrades, whichever spec they're in.",
 			);
 		}
 		const gearText = gearPrefText(prefs.gearPreference);
