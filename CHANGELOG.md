@@ -17,6 +17,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ### Fixes
 
+- **Guildie, Addon:** Guildie now keeps both of your dual-spec talent builds, and swapping between them in game no longer shows up as "Talents changed (respec)".
 - **Guildie:** Auction house search now shows items matching every word you typed, with the exact name first, instead of anything matching any one word.
 
 ## 0.4.4

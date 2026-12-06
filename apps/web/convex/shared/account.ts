@@ -71,6 +71,7 @@ export type ExportCharacterProfile = {
 	equipment?: unknown[];
 	professions?: unknown[];
 	talentTrees?: unknown[];
+	talentGroups?: unknown[];
 	quests?: { syncedAt: number; ids: number[] };
 	profileSyncedAt?: number;
 	hidden?: { at: number; inGuild: boolean };
@@ -91,6 +92,7 @@ export type ExportAddonSnapshot = {
 	classToken?: string;
 	raceToken?: string;
 	talentTrees: unknown[];
+	talentGroup?: number;
 	talentsCapturedAt?: number;
 	equipment?: { capturedAt: number; averageItemLevel?: number; items: unknown[] };
 	professions?: { capturedAt: number; list: unknown[] };
@@ -296,6 +298,7 @@ export function buildAccountExport(input: AccountExportInput) {
 						equipment: row.equipment,
 						professions: row.professions,
 						talentTrees: row.talentTrees,
+						talentGroups: row.talentGroups,
 						clearedDungeons: row.clearedDungeons,
 						quests: row.quests ? { syncedAt: iso(row.quests.syncedAt), ids: row.quests.ids } : undefined,
 						completedQuestIds: row.completedQuestIds,
@@ -313,6 +316,7 @@ export function buildAccountExport(input: AccountExportInput) {
 						classToken: snap.classToken,
 						raceToken: snap.raceToken,
 						talentTrees: snap.talentTrees,
+						talentGroup: snap.talentGroup,
 						talentsCapturedAt: iso(snap.talentsCapturedAt),
 						equipment: snap.equipment
 							? compact({

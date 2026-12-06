@@ -129,6 +129,7 @@ export const exportData = query({
 						equipment: row.equipment,
 						professions: row.professions,
 						talentTrees: row.talentTrees,
+						talentGroups: row.talentGroups,
 						quests: row.quests,
 						profileSyncedAt: row.profileSyncedAt,
 						hidden: row.hidden,
