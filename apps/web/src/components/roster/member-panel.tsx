@@ -10,6 +10,7 @@ import { characterQuery } from "@/components/character-data";
 import { ClassText } from "@/components/class-name";
 import { nameOf, strictness } from "@/components/gear-preference";
 import { ItemHover, ItemIcon } from "@/components/item";
+import { SpecIcon, topTree } from "@/components/spec-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { rankLabel } from "@/lib/format";
@@ -141,8 +142,15 @@ function Specs({ member: m }: { member: Member }) {
 	return (
 		<Section title={m.offTalentTrees ? "Specs" : "Spec"}>
 			<div className="space-y-2">
-				<SpecCard trees={m.talentTrees} stats={m.statPriority} label={m.offTalentTrees ? "Main" : undefined} />
-				{m.offTalentTrees && <SpecCard trees={m.offTalentTrees} stats={m.offStatPriority} label="Off spec" />}
+				<SpecCard
+					classId={m.classId}
+					trees={m.talentTrees}
+					stats={m.statPriority}
+					label={m.offTalentTrees ? "Main" : undefined}
+				/>
+				{m.offTalentTrees && (
+					<SpecCard classId={m.classId} trees={m.offTalentTrees} stats={m.offStatPriority} label="Off spec" />
+				)}
 			</div>
 		</Section>
 	);
@@ -150,26 +158,39 @@ function Specs({ member: m }: { member: Member }) {
 
 type Tree = NonNullable<Member["talentTrees"]>[number];
 
-function SpecCard({ trees, stats, label }: { trees?: Tree[]; stats?: StatPriority; label?: string }) {
-	const top = [...(trees ?? [])].sort((a, b) => b.points - a.points)[0];
+function SpecCard({
+	classId,
+	trees,
+	stats,
+	label,
+}: {
+	classId: number;
+	trees?: Tree[];
+	stats?: StatPriority;
+	label?: string;
+}) {
+	const top = topTree(trees);
 	return (
-		<div className="surface-card px-3 py-2.5">
-			<div className="flex items-baseline gap-2">
-				<span className="font-medium">{top && top.points > 0 ? top.name : "No talents"}</span>
-				{label && <span className="text-xs text-muted-foreground">{label}</span>}
-				{trees && trees.length > 0 && (
-					<span className="num ml-auto text-xs text-muted-foreground">{trees.map((t) => t.points).join(" / ")}</span>
+		<div className="surface-card flex items-start gap-3 px-3 py-2.5">
+			<SpecIcon classId={classId} tree={top?.name} size={32} className="rounded-md" />
+			<div className="min-w-0 flex-1">
+				<div className="flex items-baseline gap-2">
+					<span className="font-medium">{top ? top.name : "No talents"}</span>
+					{label && <span className="text-xs text-muted-foreground">{label}</span>}
+					{trees && trees.length > 0 && (
+						<span className="num ml-auto text-xs text-muted-foreground">{trees.map((t) => t.points).join(" / ")}</span>
+					)}
+				</div>
+				{stats && (
+					<p className="mt-1 text-xs text-muted-foreground">
+						{stats.stats
+							.slice(0, 3)
+							.map((s) => PRIORITY_STATS[s])
+							.join(" › ")}
+						{stats.chosen && <span className="text-muted-foreground/70"> · set by the player</span>}
+					</p>
 				)}
 			</div>
-			{stats && (
-				<p className="mt-1 text-xs text-muted-foreground">
-					{stats.stats
-						.slice(0, 3)
-						.map((s) => PRIORITY_STATS[s])
-						.join(" › ")}
-					{stats.chosen && <span className="text-muted-foreground/70"> · set by the player</span>}
-				</p>
-			)}
 		</div>
 	);
 }

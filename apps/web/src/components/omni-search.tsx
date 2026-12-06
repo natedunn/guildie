@@ -638,11 +638,11 @@ function useLocalResults(typed: string) {
 			add({
 				id: id("stats"),
 				group: "pages",
-				title: "Roster: raid",
+				title: "Roster: specs",
 				subtitle: sub,
 				visual: { kind: "icon", name: "chart" },
-				nav: route("/g/$region/$slug", p, { view: "raid" }),
-				keywords: ["stat priority", "talents", "specs", "dual spec"],
+				nav: route("/g/$region/$slug", p, { view: "specs" }),
+				keywords: ["stat priority", "talents", "dual spec", "raid", "dungeons", "item level"],
 			});
 			add({
 				id: id("gearview"),

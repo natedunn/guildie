@@ -283,6 +283,37 @@ select:not([multiple]) {
 	}
 }
 
+/* The roster's table sits in a card: rows inset from its edges, the head on
+   the card's fill when it sticks, and when the pane is too narrow for every
+   column it scrolls sideways inside the card rather than out to the pane's
+   edges. */
+.roster-card > [data-slot="table-container"] :is(th, td):first-child {
+	padding-left: 1rem;
+}
+.roster-card > [data-slot="table-container"] :is(th, td):last-child {
+	padding-right: 1rem;
+}
+.roster-card > [data-slot="table-container"] td {
+	height: 2.375rem;
+}
+.roster-card > [data-slot="table-container"] thead th {
+	height: 2.25rem;
+	background-color: var(--card-fill);
+	box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--border) 60%, transparent);
+}
+/* Row lines as faint as the crafting list's (divide-border/60). */
+.roster-card > [data-slot="table-container"] :is(thead, tbody) tr {
+	border-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+@container (width < 72rem) {
+	.roster-card > [data-slot="table-container"]:has(> .roster-table) {
+		width: 100%;
+		margin-inline: 0;
+		padding-inline: 0;
+		border-radius: var(--card-radius);
+	}
+}
+
 /* The roster's member panel (components/roster/member-panel.tsx) is fixed
    to the right of the window, full height; the pane makes room for it so the
    table and the pane's scrollbar stay in view. Phones get it as a bottom sheet. */
