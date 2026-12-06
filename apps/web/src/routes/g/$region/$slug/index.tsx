@@ -28,6 +28,7 @@ import {
 	primaryProfessions,
 	professionList,
 } from "@/components/roster/shared";
+import { SpecIcon, topTree } from "@/components/spec-icon";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -42,7 +43,7 @@ import { cn } from "@/lib/utils";
 import { useRememberedSearch, viewPrefsQuery } from "@/lib/view-prefs";
 
 // The roster: one table whose columns come from a view. Name and Level
-// always, then the view's columns: a preset (Overview, Raid, Gear, Crafting),
+// always, then the view's columns: a preset (Overview, Specs, Gear, Crafting),
 // the player's own pick from Columns, or one they saved (per player,
 // convex/viewPrefs.ts rosterViews). Clicking a member opens their panel on
 // the right (?member=slug, member-panel.tsx) with everything else about them;
@@ -50,7 +51,7 @@ import { useRememberedSearch, viewPrefsQuery } from "@/lib/view-prefs";
 // first columns and says which it hid.
 //
 // What you're looking at lives in the URL so a link opens on it: the view
-// (?view=raid), its columns if changed (?cols=spec,stats), the member, the
+// (?view=specs), its columns if changed (?cols=spec,stats), the member, the
 // search (?q=), the class (?class=druid), the sort (?sort=ilvl&dir=asc) and
 // the Filter menu (?max=true&low=true&unclaimed=false). Sort and filters are
 // also remembered for signed-in players (lib/view-prefs.ts).
@@ -81,7 +82,7 @@ const COLUMNS = {
 			</TableCell>
 		),
 	},
-	spec: { label: "Talents", menu: "Talents (main / off spec)", cell: (m) => <TalentsCell member={m} /> },
+	spec: { label: "Spec", menu: "Spec (main / off)", cell: (m) => <SpecCell member={m} /> },
 	wears: { label: "Wears", cell: (m) => <WearsCell member={m} /> },
 	wields: { label: "Wields", cell: (m) => <WieldsCell member={m} /> },
 	armorPref: { label: "Prefers armor", cell: (m) => <PreferenceCell member={m} kind="armor" /> },
@@ -129,7 +130,7 @@ const cleanColumns = (keys: string[]) => COLUMN_KEYS.filter((k) => keys.includes
 /** The built-in views (the roster's tabs before). */
 const PRESETS = [
 	{ key: "overview", label: "Overview", cols: ["race", "spec", "ilvl", "seen"] },
-	{ key: "raid", label: "Raid", cols: ["spec", "stats", "ilvl", "seen"] },
+	{ key: "specs", label: "Specs", cols: ["spec", "stats", "ilvl", "seen"] },
 	{ key: "gear", label: "Gear", cols: ["wears", "wields", "armorPref", "weaponPref", "stats", "setBy"] },
 	{ key: "crafting", label: "Crafting", cols: ["professions", "secondary"] },
 ] as const satisfies { key: string; label: string; cols: ColumnKey[] }[];
@@ -165,8 +166,8 @@ const REMEMBERED = ["sort", "dir", "max", "low", "unclaimed"] as const;
 const parseSearch = (search: Record<string, unknown>): Search => {
 	const out: Search = {};
 	if (PRESETS.some((p) => p.key !== "overview" && p.key === search.view)) out.view = search.view as Search["view"];
-	// Older links: the Stat priority and Professions tabs.
-	if (search.view === "stats") out.view = "raid";
+	// Older links: the Stat priority and Professions tabs, and Raid (now Specs).
+	if (search.view === "stats" || search.view === "raid") out.view = "specs";
 	if (search.view === "professions") out.view = "crafting";
 	if (typeof search.cols === "string") {
 		const cols = cleanColumns(search.cols.split(","));
@@ -394,60 +395,62 @@ function Roster({ members }: { members: Member[] }) {
 				<FilterMenu filters={filters} onChange={setFilters} />
 			</RosterViews>
 
-			<Table className="table-sticky roster-table w-max min-w-full">
-				<TableHeader>
-					<TableRow>
-						{header("name", "Name")}
-						{header("level", "Level", "right")}
-						{/* Every column at every width: a narrow pane scrolls the table
+			<div className="surface-card roster-card">
+				<Table className="table-sticky roster-table w-max min-w-full">
+					<TableHeader>
+						<TableRow>
+							{header("name", "Name")}
+							{header("level", "Level", "right")}
+							{/* Every column at every width: a narrow pane scrolls the table
 						    sideways (.roster-table in app.css). */}
-						{shown.map((key) => {
-							const c: Column = COLUMNS[key];
-							return c.sort ? (
-								<Fragment key={key}>{header(c.sort, c.label, c.align)}</Fragment>
-							) : (
-								<TableHead key={key} className={cn(c.align === "right" && "text-right")}>
-									{c.label}
-								</TableHead>
-							);
-						})}
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{rows.map((m) => (
-						<TableRow
-							key={m._id}
-							data-selected={m.slug === selected?.slug || undefined}
-							className="cursor-pointer data-selected:bg-selected data-selected:hover:bg-selected"
-							onClick={(e) => {
-								// Links and buttons inside the row do their own thing.
-								if ((e.target as HTMLElement).closest("a, button")) return;
-								select(m.slug === selected?.slug ? undefined : m.slug);
-							}}
-						>
-							<TableCell className={cn(m.slug === selected?.slug && "shadow-[inset_2px_0_0_var(--highlight)]")}>
-								<Link
-									to="."
-									search={(prev: Record<string, unknown>) => ({ ...prev, member: m.slug })}
-									replace
-									resetScroll={false}
-									className="hover:underline underline-offset-4"
-								>
-									<ClassText classId={m.classId} className="font-medium">
-										{m.name}
-									</ClassText>{" "}
-									<span className="text-muted-foreground">{m.surname}</span>
-								</Link>
-								<MemberMarks member={m} />
-							</TableCell>
-							<TableCell className="num text-right">{m.level}</TableCell>
-							{shown.map((key) => (
-								<Fragment key={key}>{COLUMNS[key].cell(m)}</Fragment>
-							))}
+							{shown.map((key) => {
+								const c: Column = COLUMNS[key];
+								return c.sort ? (
+									<Fragment key={key}>{header(c.sort, c.label, c.align)}</Fragment>
+								) : (
+									<TableHead key={key} className={cn(c.align === "right" && "text-right")}>
+										{c.label}
+									</TableHead>
+								);
+							})}
 						</TableRow>
-					))}
-				</TableBody>
-			</Table>
+					</TableHeader>
+					<TableBody>
+						{rows.map((m) => (
+							<TableRow
+								key={m._id}
+								data-selected={m.slug === selected?.slug || undefined}
+								className="cursor-pointer data-selected:bg-selected data-selected:hover:bg-selected"
+								onClick={(e) => {
+									// Links and buttons inside the row do their own thing.
+									if ((e.target as HTMLElement).closest("a, button")) return;
+									select(m.slug === selected?.slug ? undefined : m.slug);
+								}}
+							>
+								<TableCell className={cn(m.slug === selected?.slug && "shadow-[inset_2px_0_0_var(--highlight)]")}>
+									<Link
+										to="."
+										search={(prev: Record<string, unknown>) => ({ ...prev, member: m.slug })}
+										replace
+										resetScroll={false}
+										className="hover:underline underline-offset-4"
+									>
+										<ClassText classId={m.classId} className="font-medium">
+											{m.name}
+										</ClassText>{" "}
+										<span className="text-muted-foreground">{m.surname}</span>
+									</Link>
+									<MemberMarks member={m} />
+								</TableCell>
+								<TableCell className="num text-right">{m.level}</TableCell>
+								{shown.map((key) => (
+									<Fragment key={key}>{COLUMNS[key].cell(m)}</Fragment>
+								))}
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+			</div>
 			{rows.length === 0 && <p className="py-6 text-center text-muted-foreground">Nobody matches.</p>}
 			<p className="mt-4 text-xs text-muted-foreground">
 				{hidden.length > 0 && (
@@ -561,29 +564,32 @@ function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (next: 
 	);
 }
 
+/** Points per tree, in the game's order: "Holy 34 · Discipline 17". */
+const pointsLine = (trees: Member["talentTrees"]) => (trees ?? []).map((t) => `${t.name} ${t.points}`).join(" · ");
+
 /**
- * Points per tree, main tree first: "Feral 21 · Restoration 5". With dual
- * spec, the main spec's build and the off spec's tree after a slash
- * ("Holy 31 · Discipline 20 / Shadow"), its points on hover.
+ * Their spec: the main tree's icon and name, and with dual spec the off
+ * spec's after a slash ("Holy / Shadow"). Points on hover.
  */
-function TalentsCell({ member: m }: { member: Member }) {
-	const off = m.offTalentTrees?.[0];
+function SpecCell({ member: m }: { member: Member }) {
+	const main = topTree(m.talentTrees);
+	const off = topTree(m.offTalentTrees);
+	if (!main) return <TableCell />;
 	return (
-		<TableCell className="num">
-			{m.talentTrees?.map((t, i) => (
-				<span key={t.id} className={cn(i > 0 && "text-muted-foreground")}>
-					{i > 0 && " · "}
-					{t.name} {t.points}
-				</span>
-			))}
-			{off && (
-				<Tooltip>
-					<TooltipTrigger render={<span className="text-muted-foreground" />}> / {off.name}</TooltipTrigger>
-					<TooltipContent side="left">
-						Off spec: {m.offTalentTrees?.map((t) => `${t.name} ${t.points}`).join(" · ")}
-					</TooltipContent>
-				</Tooltip>
-			)}
+		<TableCell>
+			<Tooltip>
+				<TooltipTrigger render={<span className="inline-flex items-center gap-2 align-middle" />}>
+					<SpecIcon classId={m.classId} tree={main.name} />
+					<span>
+						{main.name}
+						{off && <span className="text-muted-foreground"> / {off.name}</span>}
+					</span>
+				</TooltipTrigger>
+				<TooltipContent side="bottom" className="block space-y-0.5">
+					<p className="num">{pointsLine(m.talentTrees)}</p>
+					{off && <p className="num text-muted-foreground">Off spec: {pointsLine(m.offTalentTrees)}</p>}
+				</TooltipContent>
+			</Tooltip>
 		</TableCell>
 	);
 }
@@ -598,7 +604,7 @@ function StatsCell({ member: m }: { member: Member }) {
 		<TableCell>
 			{p?.stats.slice(0, 3).map((s, i) => (
 				<span key={s} className={cn(i > 0 && "text-muted-foreground")}>
-					{i > 0 && ", "}
+					{i > 0 && <span className="text-muted-foreground/60"> › </span>}
 					{PRIORITY_STATS[s]}
 				</span>
 			))}
