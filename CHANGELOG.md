@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### New
+
+- **Guildie:** Dual spec: the Talents tab switches between a character's two builds, Preferences lets you pick the main spec and set stats for each, and the roster and gear panels show the off spec too. Upgrades that only help the off spec say "off spec".
+
 ### Fixes
 
 - **Guildie, Addon:** Gear suggestions, stat priority and the roster go by a dual-spec character's main spec (their primary talents) and suggest the other spec's upgrades as possible ones, instead of changing with whichever spec they were last in.

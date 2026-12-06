@@ -153,6 +153,8 @@ function Roster({ members }: { members: Member[] }) {
 				className(m.classId),
 				...(m.professions ?? []).map((p) => p.name),
 				...(m.talentTrees ?? []).map((t) => t.name),
+				// Either spec: "holy" finds a priest who heals in their off spec.
+				...(m.offTalentTrees ?? []).map((t) => t.name),
 				// "who wants intellect"
 				...(m.statPriority?.stats ?? []).slice(0, 3).map((s) => PRIORITY_STATS[s]),
 				// "prefers mail"
@@ -456,8 +458,13 @@ const primaryProfessions = (m: Member) => (m.professions ?? []).filter((p) => !p
 const professionList = (list: Member["professions"]) =>
 	(list ?? []).map((p) => `${p.name}${p.skill ? ` ${p.skill}` : ""}`).join(", ");
 
-/** Points per tree, main tree first: "Feral 21 · Restoration 5". */
+/**
+ * Points per tree, main tree first: "Feral 21 · Restoration 5". With dual
+ * spec, the main spec's build and the off spec's tree after a slash
+ * ("Holy 31 · Discipline 20 / Shadow"), its points on hover.
+ */
 function TalentsCell({ member: m }: { member: Member }) {
+	const off = m.offTalentTrees?.[0];
 	return (
 		<TableCell className="num">
 			{m.talentTrees?.map((t, i) => (
@@ -466,6 +473,14 @@ function TalentsCell({ member: m }: { member: Member }) {
 					{t.name} {t.points}
 				</span>
 			))}
+			{off && (
+				<Tooltip>
+					<TooltipTrigger render={<span className="text-muted-foreground" />}> / {off.name}</TooltipTrigger>
+					<TooltipContent side="left">
+						Off spec: {m.offTalentTrees?.map((t) => `${t.name} ${t.points}`).join(" · ")}
+					</TooltipContent>
+				</Tooltip>
+			)}
 		</TableCell>
 	);
 }
