@@ -317,6 +317,43 @@ test("a version 1 saved character upgrades and keeps its talents", function()
     eq(#c.equipment.items, 2)
 end)
 
+--- A talents API with one talent in the given group's build (C_Traits, as Forever has).
+local function stubTalents(group, id)
+    _G.C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+    _G.C_SpecializationInfo = { GetActiveSpecGroup = function() return group end }
+    _G.C_Traits = {
+        GetConfigInfo = function() return { treeIDs = { 1 } } end,
+        GetTreeNodes = function() return { 10 } end,
+        GetNodeInfo = function() return { currentRank = 2, activeEntry = { entryID = 20 } } end,
+        GetEntryInfo = function() return { definitionID = id } end,
+        GetDefinitionInfo = function() return nil end,
+    }
+end
+
+test("talents say which build (dual spec) they're from", function()
+    local state = lich()
+    wow.load(state)
+    stubTalents(2, 135379)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135379)
+    eq(c.talentGroup, 2, "the active group")
+    -- Swapping back: read again, now group 1's build.
+    stubTalents(1, 135380)
+    wow.fire("ACTIVE_TALENT_GROUP_CHANGED")
+    c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135380)
+    eq(c.talentGroup, 1)
+    -- A failed read keeps the last build and its group.
+    _G.C_Traits = nil
+    _G.C_SpecializationInfo = { GetActiveSpecGroup = function() return 2 end }
+    wow.fire("PLAYER_LEVEL_UP")
+    c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135380, "kept")
+    eq(c.talentGroup, 1, "with its group")
+    _G.C_ClassTalents, _G.C_SpecializationInfo = nil, nil
+end)
+
 test("logout saves at once; unknown events don't break loading", function()
     local state = lich({ unknownEvents = { CRAFT_SHOW = true, CRAFT_UPDATE = true, TRADE_SKILL_LIST_UPDATE = true } })
     wow.load(state)

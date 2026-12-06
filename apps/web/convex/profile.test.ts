@@ -6,8 +6,10 @@ import {
 	auditCharacter,
 	averageItemLevel,
 	blizzardPartTimes,
+	buildsChanged,
 	decide,
 	dropGoneRecipes,
+	inferGroup,
 	mergeProfile,
 } from "./profile.ts";
 
@@ -452,4 +454,94 @@ test("recipes of a profession both sources say is gone are dropped", () => {
 	assert.deepEqual(dropGoneRecipes(r, [], [197]), r, "an empty read in game decides nothing");
 	assert.deepEqual(dropGoneRecipes(r, undefined, undefined), r);
 	assert.deepEqual(dropGoneRecipes(r, [197], undefined), [{ professionId: 197 }], "under 10: the game decides");
+});
+
+// ---- Dual spec ---------------------------------------------------------------
+
+const build = (id: number, name: string, points: number, talents: [number, number][] = []) => ({
+	id,
+	name,
+	points,
+	talents: talents.map(([talentId, rank]) => ({ id: talentId, name: `T${talentId}`, rank })),
+});
+const holy = [build(614, "Holy", 31, [[1, 5]]), build(613, "Discipline", 20, [[2, 5]])];
+const shadow = [build(615, "Shadow Magic", 31, [[3, 5]]), build(613, "Discipline", 20, [[2, 5]])];
+const dual = {
+	...blizzard,
+	talentTrees: holy,
+	talentGroups: [
+		{ group: 1, active: true, trees: holy },
+		{ group: 2, active: false, trees: shadow },
+	],
+};
+
+test("dual spec: both builds from Blizzard, the active one as talentTrees", () => {
+	const p = mergeProfile(dual, null);
+	assert.equal(p.talentGroups.length, 2);
+	assert.equal(p.talentTrees?.[0].name, "Holy");
+	assert.deepEqual(
+		p.talentGroups.map((g) => g.active),
+		[true, false],
+	);
+});
+
+test("dual spec: a newer read of the other build makes it active and keeps the first", () => {
+	const at = LOGIN + 3 * HOUR;
+	const read = [build(615, "Shadow Magic", 32, [[3, 5]]), build(613, "Discipline", 19, [[2, 4]])];
+	const p = mergeProfile(dual, { ...snapshot(at), talentTrees: read, talentGroup: 2, talentsCapturedAt: at });
+	assert.equal(p.talentTrees?.[0].points, 32, "the game's read of group 2");
+	assert.deepEqual(
+		p.talentGroups.map((g) => [g.group, g.active, g.trees[0].name]),
+		[
+			[1, false, "Holy"],
+			[2, true, "Shadow Magic"],
+		],
+	);
+	assert.equal(p.sources.talents.kind, "addon");
+});
+
+test("dual spec: Blizzard newer after a swap shows Blizzard's active build", () => {
+	const at = LOGIN - 3 * HOUR;
+	const p = mergeProfile(dual, { ...snapshot(at), talentTrees: shadow, talentGroup: 2, talentsCapturedAt: at });
+	assert.equal(p.talentTrees?.[0].name, "Holy");
+	assert.equal(p.talentGroups.find((g) => g.active)?.group, 1);
+	assert.equal(p.sources.talents.kind, "blizzard");
+});
+
+test("dual spec: an older addon's read goes to the build it matches", () => {
+	assert.equal(inferGroup(shadow, dual.talentGroups), 2);
+	assert.equal(inferGroup(holy, dual.talentGroups), 1);
+	assert.equal(inferGroup([build(613, "Discipline", 5, [[2, 5]])], dual.talentGroups), 1, "a tie: the active one");
+	assert.equal(inferGroup(holy, undefined), 1);
+	const at = LOGIN + 3 * HOUR;
+	const p = mergeProfile(dual, { ...snapshot(at), talentTrees: shadow, talentsCapturedAt: at });
+	assert.equal(p.talentGroups.find((g) => g.active)?.group, 2);
+	assert.equal(p.talentGroups[0].trees[0].name, "Holy", "group 1 untouched");
+});
+
+test("dual spec: a row from before groups is one build; under level 10 the game's", () => {
+	const p = mergeProfile(blizzard, null);
+	assert.deepEqual(
+		p.talentGroups.map((g) => [g.group, g.active]),
+		[[1, true]],
+	);
+	const young = { ...blizzard, talentTrees: undefined, lastLoginAt: undefined };
+	const q = mergeProfile(young, { ...snapshot(LOGIN), talentGroup: 2 });
+	assert.deepEqual(
+		q.talentGroups.map((g) => [g.group, g.active]),
+		[[2, true]],
+	);
+	assert.equal(q.talentTrees?.[0].points, 14);
+});
+
+test("dual spec: swapping builds isn't a change; a respec is", () => {
+	const swapped = [
+		{ group: 1, active: false, trees: holy },
+		{ group: 2, active: true, trees: shadow },
+	];
+	assert.equal(buildsChanged(dual, swapped), false);
+	assert.equal(buildsChanged({ talentTrees: shadow }, swapped), false, "before groups: the old build is one of them");
+	assert.equal(buildsChanged({ talentTrees: [build(1, "Other", 5)] }, swapped), true);
+	assert.equal(buildsChanged(dual, [swapped[0], { ...swapped[1], trees: holy }]), true, "group 2 respecced");
+	assert.equal(buildsChanged(dual, [swapped[0]]), true, "a build gone");
 });

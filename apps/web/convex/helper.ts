@@ -240,6 +240,7 @@ export const ingest = mutation({
 							raceToken: c.raceToken,
 							guild: c.guild,
 							talentTrees: await treesFromRanks(ctx, c.talents),
+							talentGroup: c.talentGroup,
 							talentsCapturedAt: c.talentsAt,
 						}
 					: {
@@ -253,6 +254,7 @@ export const ingest = mutation({
 							raceToken: existing.raceToken,
 							guild: existing.guild,
 							talentTrees: existing.talentTrees,
+							talentGroup: existing.talentGroup,
 							talentsCapturedAt: existing.talentsCapturedAt,
 						};
 

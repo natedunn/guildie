@@ -112,6 +112,7 @@ used); the account page lists them with Disconnect.
     "capturedAt": 1794336950,                 // game server time, seconds
     "levelAt": 1794330000,                    // optional: when `level` was reached (seen in game)
     "talentsAt": 1794330000,                  // optional (0.19+): when `talents` were last read; a failed read keeps both
+    "talentGroup": 1,                         // optional (0.30+): the build (dual spec, 1 or 2) `talents` are from
     "money": 123456,                          // optional (0.26+): copper on hand; only its player sees it
     "guild": { "name": "Unbound", "rank": "Member", "rankIndex": 5 },
     "talents": [ { "id": 134214, "rank": 5, "name": "Wand Specialization" } ],
@@ -528,7 +529,9 @@ on. The site sends, for each of the token owner's claimed characters
     "slug": "lich-braz", "id": 5122978,        // Blizzard id = the GUID's hex number
     "level": 36,
     "talents": { "total": 25, "trees": [ { "name": "Discipline", "points": 18 } ],
-                 "ranks": "135360:2,135363:5" },  // "id:rank" by id; absent if an id is unknown
+                 "ranks": "135360:2,135363:5",    // "id:rank" by id; absent if an id is unknown
+                 "builds": [ { "group": 1, "total": 25, "ranks": "..." },   // dual spec only:
+                             { "group": 2, "total": 25, "ranks": "..." } ] }, // every build
     "gear": { "1": 9492, "16": 2520 },           // inventory slot -> item id
     "professions": { "Tailoring": { "skill": 215, "recipes": 60 } },
     "synced": { "at": 1794336950000, "from": "game" }  // or "blizzard" (lastLoginAt)
@@ -544,6 +547,8 @@ by the GUID's id, else by name, and compares it with its last read:
 - Level: only when the game's is higher ("Level 23 (Guildie has 22)").
 - Talents: more points ("Talents: 3 more points"); fewer, or the same total
   with other ranks ("Talents changed (respec)"). An empty read says nothing.
+  With two builds (dual spec), the game's is compared with the same group's
+  build (else the one with the same talents), so swapping isn't a respec.
 - Gear: slots whose item differs, shirt and tabard ignored ("New gear:
   <name>" for one, "2 gear changes").
 - Professions (names the site knows): higher skill ("Tailoring 155 (Guildie
@@ -585,6 +590,12 @@ last session, so its time is `lastLoginAt`:
   and Blizzard has empty responses. So one empty source never hides the
   other's data, and a real removal (unlearning, a respec, abandoning quests)
   shows once Blizzard agrees, after the player logs out and the next sync.
+- Talents per build (dual spec): Blizzard's `/specializations` has every
+  talent group (in the game's order, so the position is the group); the
+  addon reads the one in use and says which (`talentGroup`; older addons
+  don't, so their read goes to the build it matches best). That group goes
+  through the rules above; the other is Blizzard's. The build in use is the
+  newer source's. `talentTrees` stays the active build for what reads one.
 - Under level 10 Blizzard has no profile, so everything is the addon's (the
   character page says so).
 - Known recipes: Blizzard's and the addon's together, per profession in the

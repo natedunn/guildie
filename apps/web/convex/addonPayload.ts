@@ -148,6 +148,8 @@ export type AddonCharacter = {
 	levelAt?: number;
 	/** ms: when `talents` were last read successfully (addon 0.19+); a failed read keeps the last ones. */
 	talentsAt?: number;
+	/** The talent group (dual spec) `talents` are from, 1 or 2 (addon 0.30+). */
+	talentGroup?: number;
 	guild?: { name: string; rank?: string; rankIndex?: number };
 	talents: { id: number; rank: number; name?: string }[];
 	equipment?: { capturedAt: number; averageItemLevel?: number; items: AddonItem[] };
@@ -609,6 +611,7 @@ export function parseCharacter(raw: unknown, now: number): Parsed {
 			capturedAt: time(c.capturedAt, "capturedAt", now),
 			levelAt: opt(c.levelAt, (t) => time(t, "levelAt", now)),
 			talentsAt: opt(c.talentsAt, (t) => time(t, "talentsAt", now)),
+			talentGroup: opt(c.talentGroup, (g) => int(g, "talentGroup", 1, 2)),
 			guild,
 			talents: arr(c.talents ?? [], "talents", LIMITS.talents).map((t, i) => {
 				const o = obj(t, `talents[${i}]`);

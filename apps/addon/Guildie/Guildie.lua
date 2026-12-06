@@ -28,6 +28,13 @@ local function addonVersion()
     return get and get(ADDON, "Version") or nil
 end
 
+--- The talent group in use (dual spec): 1 or 2, or nil if the game doesn't say.
+local function activeTalentGroup()
+    local get = (C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup) or GetActiveTalentGroup
+    local group = get and get()
+    if group == 1 or group == 2 then return group end
+end
+
 local function activeConfigID()
     if C_ClassTalents and C_ClassTalents.GetActiveConfigID then
         return C_ClassTalents.GetActiveConfigID()
@@ -283,6 +290,7 @@ local function capture(reason, recipes)
     GuildieDB.characters = GuildieDB.characters or {}
     local previous = GuildieDB.characters[guid] or {}
     local okTalents, talents = pcall(readTalents)
+    local okGroup, talentGroup = pcall(activeTalentGroup)
     local okGear, equipment = pcall(ns.readEquipment)
     local okSkills, skills, complete = pcall(ns.readProfessions)
     local okProf, prof, profComplete = pcall(ns.readProficiencies)
@@ -306,6 +314,8 @@ local function capture(reason, recipes)
         -- When the talents were last read: a failed read keeps the last ones
         -- with their own time, so the site doesn't take them for newer.
         talentsAt = (okTalents and talents) and now or previous.talentsAt,
+        -- Which build (dual spec) the talents are; a kept read keeps its own.
+        talentGroup = (okTalents and talents) and (okGroup and talentGroup or nil) or previous.talentGroup,
         equipment = previous.equipment,
         professions = previous.professions,
         recipes = previous.recipes,
@@ -538,6 +548,7 @@ local EVENTS = {
     PLAYER_ENTERING_WORLD = "all",
     TRAIT_CONFIG_UPDATED = "all",
     ACTIVE_COMBAT_CONFIG_CHANGED = "all",
+    ACTIVE_TALENT_GROUP_CHANGED = "all",
     PLAYER_LEVEL_UP = "all",
     PLAYER_EQUIPMENT_CHANGED = "all",
     SKILL_LINES_CHANGED = "all",
