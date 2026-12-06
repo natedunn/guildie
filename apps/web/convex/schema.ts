@@ -375,6 +375,15 @@ export default defineSchema({
 		 */
 		statPriority: v.optional(vStatPriority),
 		/**
+		 * Dual spec: which talent group (1 or 2) is the main spec, if the
+		 * player chose (unset: group 1, the game's primary). `statPriority`
+		 * is the main spec's; `offStatPriority` the other build's, the same
+		 * kind of choice. Changing the main spec swaps them, so each stays
+		 * with its build.
+		 */
+		mainSpec: v.optional(v.number()),
+		offStatPriority: v.optional(vStatPriority),
+		/**
 		 * The armor and weapon types this character prefers, if the player
 		 * chose (armor and weapon subclass ids): others count less in gear
 		 * suggestions, or (strict) aren't suggested (shared/upgrades.ts).

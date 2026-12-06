@@ -16,6 +16,7 @@ import { canPrefer, type GearChoice, typesOf } from "./shared/upgrades";
 import { CLASS_TOKENS, SPECS } from "./shared/weights";
 import { className, raceName } from "./shared/wow";
 import { type Choice, setGearPreference, setStatPriority, type TypeChoice } from "./statPriority";
+import { specInputs } from "./upgradeProfiles";
 import { requireUserId } from "./users";
 
 // AI apps (Claude, ChatGPT...) reading a player's guild data through the MCP
@@ -478,7 +479,8 @@ export const character = internalQuery({
 			.collect();
 		const mine = claims.find((x) => x.userId === userId);
 		const prefs = await preferencesOf(ctx, mine ?? claims[0]);
-		const priority = statPriority(c.classId, p.talentTrees, prefs.statPriority);
+		const specs = specInputs(p, prefs);
+		const priority = statPriority(c.classId, specs.talentTrees, specs.statPriority);
 		const lines = [
 			`${fullName(c)}: level ${p.level} ${raceName(c.raceId)} ${className(c.classId)}, <${guild?.name}> ${
 				c.rank === 0 ? "guild master" : `rank ${c.rank}`
@@ -800,8 +802,9 @@ async function priorityText(
 		.first();
 	if (!claim) return "";
 	const p = row ? await pickProfile(ctx, row) : undefined;
-	const { statPriority: choice } = await preferencesOf(ctx, claim);
-	const priority = statPriority(row?.classId ?? claim.classId ?? 0, p?.talentTrees, choice);
+	const prefs = await preferencesOf(ctx, claim);
+	const specs = p ? specInputs(p, prefs) : undefined;
+	const priority = statPriority(row?.classId ?? claim.classId ?? 0, specs?.talentTrees, prefs.statPriority);
 	if (!priority) return "";
 	return `${priority.stats
 		.map((s, i) => `${PRIORITY_STATS[s] ?? s}${i > 0 ? ` ×${Math.round((priority.shares[i] ?? 0) * 100) / 100}` : ""}`)

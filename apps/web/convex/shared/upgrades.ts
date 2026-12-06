@@ -12,8 +12,9 @@ import { CLASS_TOKENS, DEFAULT_TREE, SPECS, STAT_POINTS, THRESHOLDS, type Weight
 //    they already wear it and it's Unique. (Activity and "is it me" are the
 //    callers' part.)
 // 2. Spec: the tree with the most points (ties and characters with fewer than
-//    `minSpecPoints`: the class's DEFAULT_TREE); a second spec is another tree
-//    with `minSpecPoints` or more. Score = Σ weight × stat + armor and weapon
+//    `minSpecPoints`: the class's DEFAULT_TREE) of their main build; the
+//    second spec is their other build's (dual spec, `buildsOf`), or without
+//    one another tree of the main build with `minSpecPoints` or more. Score = Σ weight × stat + armor and weapon
 //    DPS terms. An item whose stats are of little use to a spec doesn't suit it.
 // 3. Compared with what they wear where it would go: the weaker ring or
 //    trinket, main hand plus off hand for a two-hander, and so on.
@@ -220,6 +221,25 @@ export function specsOf(classId: number, trees: Tree[] | undefined) {
 	};
 }
 
+/** One of a character's talent builds (profile.ts talentGroups). */
+export type Build = { group: number; active: boolean; trees: Tree[] };
+
+/**
+ * A character's main and off build (dual spec): the player's `mainSpec`
+ * (a talent group), else group 1, the game's primary. A build without points
+ * doesn't count, so a second group nobody filled in isn't an off spec.
+ */
+export function buildsOf<B extends Build>(
+	groups: B[] | undefined,
+	mainSpec: number | undefined,
+): { main?: B; off?: B } {
+	if (!groups?.length) return {};
+	const filled = groups.filter((g) => g.trees.some((t) => t.points > 0));
+	if (filled.length < 2) return { main: filled[0] ?? groups.find((g) => g.active) ?? groups[0] };
+	const main = filled.find((g) => g.group === mainSpec) ?? filled.find((g) => g.group === 1) ?? filled[0];
+	return { main, off: filled.find((g) => g !== main) };
+}
+
 // ---- Stat priority (shared/statPriority.ts) ------------------------------------------
 
 /**
@@ -403,8 +423,28 @@ export function validStats(stats: unknown): string[] | undefined {
  * - another tree: that tree, with the talents' tree as the second spec when
  *   it has the points;
  * - nothing: their talents (specsOf).
+ *
+ * `off`: their other build (dual spec, buildsOf) with its own choice. When it
+ * has the points, its spec is the second spec instead of another tree of
+ * the main build (none when both come out the same).
  */
-export function specsFor(classId: number, trees: Tree[] | undefined, choice: StatChoice | undefined, rules: Rules) {
+export function specsFor(
+	classId: number,
+	trees: Tree[] | undefined,
+	choice: StatChoice | undefined,
+	rules: Rules,
+	off?: { trees: Tree[]; choice?: StatChoice },
+) {
+	const main = oneBuild(classId, trees, choice, rules);
+	if (!main || !off) return main;
+	const other = specsOf(classId, off.trees);
+	if (!other?.talented) return main;
+	const spec2 = oneBuild(classId, off.trees, off.choice, rules)?.spec;
+	return { spec: main.spec, spec2: spec2 !== main.spec ? spec2 : undefined };
+}
+
+/** specsFor for one build. */
+function oneBuild(classId: number, trees: Tree[] | undefined, choice: StatChoice | undefined, rules: Rules) {
 	const talents = specsOf(classId, trees);
 	if (!talents) return undefined;
 	const own = validStats(choice?.stats);
@@ -941,10 +981,14 @@ export function upgradeMember(
 		classId: number;
 		level: number;
 		seenMs: number;
+		/** The main build's trees (buildsOf). */
 		talentTrees: Tree[] | undefined;
 		equipment: WornItem[] | undefined;
 		/** The player's stat priority choice, if any (specsFor). */
 		statPriority?: StatChoice;
+		/** Their other build (dual spec) and its stat priority choice, if any. */
+		offTalentTrees?: Tree[];
+		offStatPriority?: StatChoice;
 		/** The player's preferred armor and weapon types, if any (gearPrefs). */
 		gearPreference?: GearChoice;
 		/** Item ids the player removed from their suggestions. */
@@ -953,7 +997,13 @@ export function upgradeMember(
 	rules: Rules,
 ): UpgradeMember | undefined {
 	if (!c.equipment) return undefined;
-	const specs = specsFor(c.classId, c.talentTrees, c.statPriority, rules);
+	const specs = specsFor(
+		c.classId,
+		c.talentTrees,
+		c.statPriority,
+		rules,
+		c.offTalentTrees && { trees: c.offTalentTrees, choice: c.offStatPriority },
+	);
 	const prefs = gearPrefs(c.classId, c.gearPreference, rules);
 	if (!specs) return undefined;
 	const main = c.equipment.find((i) => i.slot === "MAIN_HAND");
