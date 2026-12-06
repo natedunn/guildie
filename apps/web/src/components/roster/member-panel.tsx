@@ -179,8 +179,9 @@ function SpecCard({ trees, stats, label }: { trees?: Tree[]; stats?: StatPriorit
  * what they can use and what the player prefers.
  */
 function Gear({ member: m, region }: { member: Member; region: string }) {
-	const { data } = useQuery(characterQuery(region, m.slug));
-	const equipment = data?.character.equipment;
+	const { data, isPending } = useQuery(characterQuery(region, m.slug));
+	// Loading: the grid as empty squares. Gone or failed: nothing known.
+	const equipment = isPending ? undefined : (data?.character.equipment ?? []);
 	// Shirts and tabards are for looks; the rest is what they fight in.
 	const items = equipment
 		? [...equipment.filter((i) => i.slot !== "SHIRT" && i.slot !== "TABARD")].sort(

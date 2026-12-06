@@ -82,11 +82,11 @@ const COLUMNS = {
 		),
 	},
 	spec: { label: "Talents", menu: "Talents (main / off spec)", cell: (m) => <TalentsCell member={m} /> },
-	stats: { label: "Stats to look for", cell: (m) => <StatsCell member={m} /> },
 	wears: { label: "Wears", cell: (m) => <WearsCell member={m} /> },
 	wields: { label: "Wields", cell: (m) => <WieldsCell member={m} /> },
 	armorPref: { label: "Prefers armor", cell: (m) => <PreferenceCell member={m} kind="armor" /> },
 	weaponPref: { label: "Prefers weapons", cell: (m) => <PreferenceCell member={m} kind="weapon" /> },
+	stats: { label: "Stats to look for", cell: (m) => <StatsCell member={m} /> },
 	setBy: { label: "Set by", menu: "Set by (player or talents)", cell: (m) => <SetByCell member={m} /> },
 	professions: {
 		label: "Professions",
@@ -455,6 +455,12 @@ function Roster({ members }: { members: Member[] }) {
 						Hidden while {selected?.name}'s panel is open: {hidden.map((k) => COLUMNS[k].label).join(", ")}.{" "}
 					</>
 				)}
+				{columns.includes("stats")
+					? "Stats to look for: from their main talent tree unless the player set their own on their character's Preferences. A general guide. "
+					: ""}
+				{columns.some((c) => c === "wears" || c === "wields" || c === "armorPref" || c === "weaponPref")
+					? "Wears and wields: what their class can use at their level. "
+					: ""}
 				Click a member for everything about them. Talents, professions, gear and last synced fill in once a character is
 				level 10 and has logged out.
 			</p>

@@ -176,10 +176,10 @@ export function RosterViews({
 								</DropdownMenuCheckboxItem>
 							))}
 						</DropdownMenuGroup>
-						{canSave && (
+						{canSave && (changed || active) && (
 							<>
 								<DropdownMenuSeparator />
-								<DropdownMenuItem onClick={() => setNaming(true)}>Save as a view…</DropdownMenuItem>
+								{changed && <DropdownMenuItem onClick={() => setNaming(true)}>Save as a view…</DropdownMenuItem>}
 								{active && (
 									<DropdownMenuItem
 										onClick={() => void write(saved.filter((v) => v.name !== active.name)).catch(() => {})}
