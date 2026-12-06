@@ -4,7 +4,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 
 /**
- * What a player chose for one of their characters: stat priority, preferred
+ * What a player chose for one of their characters: stat priority (per spec,
+ * and which is main, with dual spec), preferred
  * gear types, items removed from its suggestions, whether it's in the sidebar,
  * whether its keybinds are public. Kept in its own table
  * (characterPreferences), apart from the claim: a claim is what Battle.net
@@ -14,7 +15,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
  */
 export type Preferences = Pick<
 	Doc<"characterPreferences">,
-	"statPriority" | "gearPreference" | "dismissedItems" | "sidebar" | "keybindsPublic"
+	"statPriority" | "mainSpec" | "offStatPriority" | "gearPreference" | "dismissedItems" | "sidebar" | "keybindsPublic"
 >;
 
 type Key = Pick<Doc<"ownedCharacters">, "userId" | "flavor" | "region" | "slug">;
@@ -42,6 +43,8 @@ export async function preferencesOf(
 	const from = row ?? claim;
 	return {
 		statPriority: from.statPriority,
+		mainSpec: row?.mainSpec,
+		offStatPriority: row?.offStatPriority,
 		gearPreference: from.gearPreference,
 		dismissedItems: from.dismissedItems,
 		sidebar: row?.sidebar,

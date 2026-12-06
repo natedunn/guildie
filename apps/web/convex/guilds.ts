@@ -12,6 +12,7 @@ import { vRegion, vVisibility } from "./schema";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
 import { statPriority } from "./shared/statPriority";
 import { guildSlug, MANUAL_SYNC_COOLDOWN_MS } from "./shared/wow";
+import { specInputs } from "./upgradeProfiles";
 import { requireUserId } from "./users";
 
 /** Manual "sync now" is allowed once per this window. */
@@ -125,6 +126,7 @@ export const get = query({
 			const main = claim ? players.get(claim.userId)?.mainCharacter : undefined;
 			return !!main && main.region === c.region && main.slug === c.slug;
 		};
+		const specs = profiles.map((p, i) => specInputs(p, prefs[i]));
 		return {
 			guild,
 			hidden: false as const,
@@ -148,7 +150,9 @@ export const get = query({
 					maxSkill,
 					secondary,
 				})),
-				talentTrees: profiles[i].talentTrees?.map(({ id, name, points }) => ({ id, name, points })),
+				// The main spec's build (dual spec: the player's choice, not the one in use).
+				talentTrees: specs[i].talentTrees?.map(({ id, name, points }) => ({ id, name, points })),
+				offTalentTrees: specs[i].offTalentTrees?.map(({ id, name, points }) => ({ id, name, points })),
 				talentSource: profiles[i].sources.talents,
 				// When this character's data was last current, and from where: an
 				// in-game sync by the Guildie app when any of it is newer than
@@ -160,7 +164,10 @@ export const get = query({
 				battletag: claimed[i] ? battletagOf(claimed[i].userId) : undefined,
 				/** The player marked it as their main (Account page). */
 				main: isMain(c, claimed[i]),
-				statPriority: statPriority(c.classId, profiles[i].talentTrees, prefs[i].statPriority),
+				statPriority: statPriority(c.classId, specs[i].talentTrees, specs[i].statPriority),
+				offStatPriority: specs[i].offTalentTrees
+					? statPriority(c.classId, specs[i].offTalentTrees, specs[i].offStatPriority)
+					: undefined,
 				// The armor and weapon types the player chose, if any (the roster's Gear view).
 				gearPreference: prefs[i].gearPreference,
 			})),
@@ -240,6 +247,7 @@ export const character = query({
 			}),
 			keybindsTab(ctx, ownerClaim, mine !== undefined),
 		]);
+		const specs = specInputs(profile, prefs);
 		return {
 			character: {
 				...character,
@@ -248,12 +256,25 @@ export const character = query({
 				equipment,
 				professions: profile.professions,
 				talentTrees: profile.talentTrees,
+				talentGroups: profile.talentGroups,
 			},
 			/** Where each part came from: the game (the Guildie addon) or Blizzard. */
 			sources: profile.sources,
 			talentSource: profile.sources.talents,
 			synced: profile.synced,
-			statPriority: statPriority(character.classId, profile.talentTrees, prefs.statPriority),
+			statPriority: statPriority(character.classId, specs.talentTrees, specs.statPriority),
+			/**
+			 * Dual spec: the main and off builds' talent groups (the player's
+			 * choice, else group 1), and the off spec's stat priority. No off:
+			 * one build.
+			 */
+			specs: {
+				main: specs.main?.group,
+				off: specs.off?.group,
+				offStatPriority: specs.offTalentTrees
+					? statPriority(character.classId, specs.offTalentTrees, specs.offStatPriority)
+					: undefined,
+			},
 			/** Preferred armor and weapon types for gear suggestions (shared/upgrades.ts gearPrefs), if chosen. */
 			gearPreference: prefs.gearPreference,
 			/** The viewer claimed this character: they can choose its stat priority. */

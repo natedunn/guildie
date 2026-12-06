@@ -4,10 +4,12 @@ import { test } from "node:test";
 import { itemInfoFromTooltip, untradeable } from "./shared/itemInfo.ts";
 import { CLASS_RULES } from "./shared/proficiencies.ts";
 import {
+	buildsOf,
 	explain,
 	judge,
 	type Rules,
 	scoreItem,
+	specsFor,
 	specsOf,
 	suggest,
 	upgradeMember,
@@ -183,6 +185,47 @@ test("specs: most points, a second tree with 10+, the class default below 10", (
 	assert.deepEqual(specsOf(1, undefined), { spec: "WARRIOR:0", spec2: undefined, talented: false });
 	// Talent ids place a tree whatever its name.
 	assert.equal(specsOf(11, [{ name: "Whatever", points: 12, talents: [{ id: 134399 }] }])?.spec, "DRUID:1");
+});
+
+test("dual spec: main build (the player's, else group 1), the other filled one as off", () => {
+	const tree = (name: string, points: number) => ({ name, points, talents: [] });
+	const holy = { group: 1, active: false, trees: [tree("Holy", 31)] };
+	const shadow = { group: 2, active: true, trees: [tree("Shadow Magic", 31)] };
+	const empty = { group: 2, active: false, trees: [] };
+	assert.deepEqual(buildsOf([holy, shadow], undefined), { main: holy, off: shadow }, "group 1, not the active one");
+	assert.deepEqual(buildsOf([holy, shadow], 2), { main: shadow, off: holy });
+	assert.deepEqual(buildsOf([holy, empty], 2), { main: holy }, "an empty build isn't a spec");
+	assert.deepEqual(buildsOf([{ ...holy, trees: [] }], undefined), { main: { ...holy, trees: [] } });
+	assert.deepEqual(buildsOf(undefined, 1), {});
+});
+
+test("dual spec: the off build's spec is the second spec, with its own choice", () => {
+	const r = upgradeRules();
+	const tree = (name: string, points: number) => ({ name, points, talents: [] });
+	const holy = [tree("Holy", 31), tree("Discipline", 20)];
+	const shadow = [tree("Shadow Magic", 31), tree("Discipline", 20)];
+	// Without an off build: Discipline (20) is the second spec, as before.
+	assert.deepEqual(specsFor(5, holy, undefined, r), { spec: "PRIEST:1", spec2: "PRIEST:0", talented: true });
+	// With one: Shadow instead.
+	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: shadow }), { spec: "PRIEST:1", spec2: "PRIEST:2" });
+	// The off spec's own stats make a custom spec of its tree.
+	const own = specsFor(5, holy, undefined, r, {
+		trees: shadow,
+		choice: { stats: ["SPELL_DAMAGE_DONE", "HIT_RATING", "INTELLECT"] },
+	});
+	assert.equal(own?.spec2, "PRIEST:2:SPELL_DAMAGE_DONE,HIT_RATING,INTELLECT");
+	assert.ok(r.specs[own?.spec2 ?? ""], "added to the rules for the addon");
+	// Two builds of the same tree: one spec.
+	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: holy }), { spec: "PRIEST:1", spec2: undefined });
+	// The same tree with the player's own stats for the main spec: still one spec, theirs.
+	const mine = { stats: ["SPELL_HEALING_DONE", "SPIRIT", "INTELLECT"] };
+	assert.equal(specsFor(5, holy, mine, r, { trees: holy })?.spec2, undefined);
+	// An off build without the points (a low level second spec): none.
+	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: [tree("Shadow Magic", 5)] }), {
+		spec: "PRIEST:1",
+		spec2: "PRIEST:0",
+		talented: true,
+	});
 });
 
 test("real weights: plausible picks", () => {
