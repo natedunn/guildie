@@ -35,3 +35,38 @@ export function sourceNote(source: DataSource, what = "From") {
 		? `${what} the game, ${ago(source.at) ?? "just now"}.`
 		: `${what} Blizzard, as of the last logout.`;
 }
+
+/** One of a character's talent builds as pages show it (dual spec). */
+export type SpecBuild = {
+	group: number;
+	role: "main" | "off";
+	/** The tree with the most points ("Holy"), or "No talents". */
+	name: string;
+	/** The build in use in game. */
+	active: boolean;
+	trees: CharacterTree[];
+};
+
+/**
+ * The main and off builds, main first (convex/upgradeProfiles.ts specInputs
+ * picks them). Empty without dual spec: one build, no switch.
+ */
+export function specBuilds(data: CharacterData): SpecBuild[] {
+	const groups = data.character.talentGroups ?? [];
+	const { main, off } = data.specs;
+	if (main === undefined || off === undefined) return [];
+	return [main, off].flatMap((group, i) => {
+		const g = groups.find((x) => x.group === group);
+		if (!g) return [];
+		const top = [...g.trees].sort((a, b) => b.points - a.points)[0];
+		return [
+			{
+				group,
+				role: i === 0 ? ("main" as const) : ("off" as const),
+				name: top && top.points > 0 ? top.name : "No talents",
+				active: g.active,
+				trees: g.trees,
+			},
+		];
+	});
+}

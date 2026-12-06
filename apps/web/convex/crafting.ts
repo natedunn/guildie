@@ -9,7 +9,16 @@ import { activeIn, membership } from "./requests";
 import { vRegion } from "./schema";
 import { type ItemInfo, itemInfoFromTooltip, untradeable } from "./shared/itemInfo";
 import { type CrafterProfession, recipeState } from "./shared/recipeStatus";
-import { explain, judge, kindRank, suggest, upgradeRules, type VerdictKind } from "./shared/upgrades";
+import {
+	explain,
+	judge,
+	kindRank,
+	type Rules,
+	suggest,
+	upgradeRules,
+	type Verdict,
+	type VerdictKind,
+} from "./shared/upgrades";
 import { CLASS_TOKENS } from "./shared/weights";
 import { memberForUpgrades } from "./upgradeProfiles";
 
@@ -469,7 +478,7 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[f.member.classId],
+					spec: specLabel(rules, verdict, f.member.classId),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
@@ -493,7 +502,7 @@ export const upgrades = query({
 					level: member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+					spec: specLabel(rules, verdict, member.classId),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: false,
@@ -540,7 +549,7 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[f.member.classId],
+					spec: specLabel(rules, verdict, f.member.classId),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
@@ -634,7 +643,7 @@ export const upgradeRecipients = query({
 				level: member.level,
 				kind: verdict.kind,
 				gain: verdict.gain,
-				spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+				spec: specLabel(rules, verdict, member.classId),
 				at: verdict.at,
 				why: explain(info, verdict, f.worn, rules),
 				mine: false,
@@ -642,6 +651,12 @@ export const upgradeRecipients = query({
 		});
 	},
 });
+
+/** The spec a verdict is for, "Shadow Magic · off spec" for their second (shared/upgrades.ts specsFor). */
+function specLabel(rules: Rules, verdict: Verdict, classId: number) {
+	const name = rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[classId];
+	return verdict.second ? `${name} · off spec` : name;
+}
 
 /** A character an item would help, and why. */
 type Help = {
@@ -709,7 +724,7 @@ async function upgradesFor(
 			level: member.level,
 			kind: verdict.kind,
 			gain: verdict.gain,
-			spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+			spec: specLabel(rules, verdict, member.classId),
 			at: verdict.at,
 			why: explain(info, verdict, f.worn, rules),
 		};

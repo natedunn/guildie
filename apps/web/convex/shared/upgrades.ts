@@ -1094,8 +1094,8 @@ export function explain(item: ItemInfo, verdict: Verdict, worn: WornItem[], rule
 	const over = replaced.length
 		? ` over ${replaced.map((i) => i.name).join(" and ")}${unknown ? " (estimated)" : ""}`
 		: " (nothing worn there)";
+	// The spec (and "off spec") is the callers' label (crafting.ts specLabel).
 	const notes = [
-		verdict.second ? rules.specs[verdict.spec]?.name : undefined,
 		verdict.off !== undefined ? `${ARMOR_TYPE_NAMES[verdict.off] ?? "armor"} isn't their armor type` : undefined,
 	].filter(Boolean);
 	return `${what}${over}${notes.length ? `; ${notes.join(", ")}` : ""}`;
