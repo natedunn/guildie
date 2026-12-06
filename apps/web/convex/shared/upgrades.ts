@@ -93,6 +93,8 @@ export type UpgradeMember = {
 	slots: Record<number, number>;
 	/** The same for the second spec. */
 	slots2?: Record<number, number>;
+	/** The second spec is their other talent build (dual spec), not another tree of this one. */
+	offSpec?: true;
 	/**
 	 * Inventory slot -> the main spec's priority stats on what they wear there
 	 * (keyValue; zeros and unknown items left out): an item with less of one
@@ -444,7 +446,8 @@ export function specsFor(
 		return { spec: main.spec, spec2: undefined };
 	}
 	const spec2 = oneBuild(classId, off.trees, off.choice, rules)?.spec;
-	return { spec: main.spec, spec2: spec2 !== main.spec ? spec2 : undefined };
+	if (!spec2 || spec2 === main.spec) return { spec: main.spec, spec2: undefined };
+	return { spec: main.spec, spec2, offBuild: true as const };
 }
 
 /** specsFor for one build. */
@@ -1019,6 +1022,7 @@ export function upgradeMember(
 		level: c.level,
 		spec: specs.spec,
 		...(specs.spec2 ? { spec2: specs.spec2 } : {}),
+		...(specs.spec2 && "offBuild" in specs ? { offSpec: true as const } : {}),
 		seen: Math.floor(c.seenMs / 1000),
 		...prefs,
 		slots: wornScores(c.equipment, c.level, c.classId, specs.spec, rules, prefs),

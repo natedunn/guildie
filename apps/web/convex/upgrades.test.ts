@@ -207,7 +207,13 @@ test("dual spec: the off build's spec is the second spec, with its own choice", 
 	// Without an off build: Discipline (20) is the second spec, as before.
 	assert.deepEqual(specsFor(5, holy, undefined, r), { spec: "PRIEST:1", spec2: "PRIEST:0", talented: true });
 	// With one: Shadow instead.
-	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: shadow }), { spec: "PRIEST:1", spec2: "PRIEST:2" });
+	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: shadow }), {
+		spec: "PRIEST:1",
+		spec2: "PRIEST:2",
+		offBuild: true,
+	});
+	// Without one, a second tree of the build is the second spec but not an off spec.
+	assert.ok(!("offBuild" in (specsFor(5, holy, undefined, r) ?? {})));
 	// The off spec's own stats make a custom spec of its tree.
 	const own = specsFor(5, holy, undefined, r, {
 		trees: shadow,

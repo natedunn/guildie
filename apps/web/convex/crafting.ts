@@ -478,7 +478,7 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: specLabel(rules, verdict, f.member.classId),
+					spec: specLabel(rules, verdict, f.member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
@@ -502,7 +502,7 @@ export const upgrades = query({
 					level: member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: specLabel(rules, verdict, member.classId),
+					spec: specLabel(rules, verdict, member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: false,
@@ -549,7 +549,7 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: specLabel(rules, verdict, f.member.classId),
+					spec: specLabel(rules, verdict, f.member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
@@ -643,7 +643,7 @@ export const upgradeRecipients = query({
 				level: member.level,
 				kind: verdict.kind,
 				gain: verdict.gain,
-				spec: specLabel(rules, verdict, member.classId),
+				spec: specLabel(rules, verdict, member),
 				at: verdict.at,
 				why: explain(info, verdict, f.worn, rules),
 				mine: false,
@@ -652,10 +652,13 @@ export const upgradeRecipients = query({
 	},
 });
 
-/** The spec a verdict is for, "Shadow Magic · off spec" for their second (shared/upgrades.ts specsFor). */
-function specLabel(rules: Rules, verdict: Verdict, classId: number) {
-	const name = rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[classId];
-	return verdict.second ? `${name} · off spec` : name;
+/**
+ * The spec a verdict is for: "Shadow Magic · off spec" for their other
+ * talent build (dual spec), just the tree for a second tree of one build.
+ */
+function specLabel(rules: Rules, verdict: Verdict, member: { classId: number; offSpec?: true }) {
+	const name = rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId];
+	return verdict.second && member.offSpec ? `${name} · off spec` : name;
 }
 
 /** A character an item would help, and why. */
@@ -724,7 +727,7 @@ async function upgradesFor(
 			level: member.level,
 			kind: verdict.kind,
 			gain: verdict.gain,
-			spec: specLabel(rules, verdict, member.classId),
+			spec: specLabel(rules, verdict, member),
 			at: verdict.at,
 			why: explain(info, verdict, f.worn, rules),
 		};
