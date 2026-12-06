@@ -141,6 +141,11 @@ export const vViewPrefPages = {
 			unclaimed: v.optional(v.boolean()),
 		}),
 	),
+	/**
+	 * The roster views the player saved: a name and its columns (the column
+	 * keys in src/routes/g/$region/$slug/index.tsx). Their own, nobody else's.
+	 */
+	rosterViews: v.optional(v.array(v.object({ name: v.string(), cols: v.array(v.string()) }))),
 };
 
 export default defineSchema({

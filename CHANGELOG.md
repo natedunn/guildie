@@ -17,6 +17,7 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ### New
 
+- **Guildie:** The roster has views instead of tabs: Overview, Raid, Gear and Crafting, or pick your own columns and save them as a view. Click a member to see their specs, gear and professions in a panel beside the table.
 - **Guildie:** Dual spec: the Talents tab switches between a character's two builds, Preferences lets you pick the main spec and set stats for each, and the roster and gear panels show the off spec too. Upgrades that only help the off spec say "off spec".
 
 ### Fixes

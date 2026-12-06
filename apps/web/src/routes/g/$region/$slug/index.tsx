@@ -1,8 +1,6 @@
 import { api } from "@convex/_generated/api";
 import { ROSTER_MIN_LEVEL } from "@convex/shared/characters";
-import { ARMOR_SUBCLASS, CLASS_RULES, type ProficiencyType, proficienciesOf } from "@convex/shared/proficiencies";
 import { PRIORITY_STATS } from "@convex/shared/statPriority";
-import { canPrefer, typesOf } from "@convex/shared/upgrades";
 import { CLASSES, className, type Region, raceName } from "@convex/shared/wow";
 import { convexQuery } from "@convex-dev/react-query";
 import {
@@ -10,18 +8,26 @@ import {
 	ArrowUp01Icon,
 	CheckmarkBadge01Icon,
 	FilterHorizontalIcon,
-	GameController03Icon,
 	HourglassIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
-import { type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { UNFETCHED_NOTE } from "@/components/character-avatar";
 import { ClassText } from "@/components/class-name";
 import { AUTO, nameOf, strictness } from "@/components/gear-preference";
-import { GROUPS } from "@/components/proficiencies";
+import { MemberPanel } from "@/components/roster/member-panel";
+import { RosterViews } from "@/components/roster/roster-views";
+import {
+	CanUseList,
+	gearOf,
+	LastSynced,
+	type Member,
+	preferredTypes,
+	primaryProfessions,
+	professionList,
+} from "@/components/roster/shared";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -30,43 +36,122 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SearchInput } from "@/components/ui/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ago } from "@/lib/format";
 import { useSearchText } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
-import { useRememberedSearch } from "@/lib/view-prefs";
+import { useRememberedSearch, viewPrefsQuery } from "@/lib/view-prefs";
 
-// The roster has more to show than fits in one table, so it has views:
-// Name and Level always, then each view's columns. What you're looking at
-// lives in the URL so a link opens on it: the view (?view=stats), the search
-// (?q=), the class (?class=druid), the sort (?sort=ilvl&dir=asc) and the
-// Filter menu (?max=true&low=true&unclaimed=false). Sort and filters are also
-// remembered for signed-in players (lib/view-prefs.ts).
-const VIEWS = [
-	{ key: "overview", label: "Overview" },
-	{ key: "stats", label: "Stat priority" },
-	{ key: "gear", label: "Gear" },
-	{ key: "professions", label: "Professions" },
-] as const;
-type View = (typeof VIEWS)[number]["key"];
+// The roster: one table whose columns come from a view. Name and Level
+// always, then the view's columns: a preset (Overview, Raid, Gear, Crafting),
+// the player's own pick from Columns, or one they saved (per player,
+// convex/viewPrefs.ts rosterViews). Clicking a member opens their panel on
+// the right (?member=slug, member-panel.tsx) with everything else about them;
+// their page is a click further. While it's open the table keeps the view's
+// first columns and says which it hid.
+//
+// What you're looking at lives in the URL so a link opens on it: the view
+// (?view=raid), its columns if changed (?cols=spec,stats), the member, the
+// search (?q=), the class (?class=druid), the sort (?sort=ilvl&dir=asc) and
+// the Filter menu (?max=true&low=true&unclaimed=false). Sort and filters are
+// also remembered for signed-in players (lib/view-prefs.ts).
 
 type SortKey = "name" | "level" | "class" | "ilvl" | "seen" | "profession";
 const SORT_KEYS: SortKey[] = ["name", "level", "class", "ilvl", "seen", "profession"];
 /** Numbers and dates sort highest first when you pick them; text A to Z. */
 const startsDesc = (key: SortKey) => key === "level" || key === "ilvl" || key === "seen";
 
+type Column = {
+	label: string;
+	/** In the Columns menu, when the header alone doesn't say it. */
+	menu?: string;
+	sort?: SortKey;
+	align?: "right";
+	cell: (m: Member) => ReactNode;
+};
+
+/** Every column the roster can show, in the order they appear. */
+const COLUMNS = {
+	race: {
+		label: "Race and class",
+		sort: "class",
+		cell: (m) => (
+			<TableCell>
+				<span className="text-muted-foreground">{raceName(m.raceId)} </span>
+				<ClassText classId={m.classId}>{className(m.classId)}</ClassText>
+			</TableCell>
+		),
+	},
+	spec: { label: "Talents", menu: "Talents (main / off spec)", cell: (m) => <TalentsCell member={m} /> },
+	stats: { label: "Stats to look for", cell: (m) => <StatsCell member={m} /> },
+	wears: { label: "Wears", cell: (m) => <WearsCell member={m} /> },
+	wields: { label: "Wields", cell: (m) => <WieldsCell member={m} /> },
+	armorPref: { label: "Prefers armor", cell: (m) => <PreferenceCell member={m} kind="armor" /> },
+	weaponPref: { label: "Prefers weapons", cell: (m) => <PreferenceCell member={m} kind="weapon" /> },
+	setBy: { label: "Set by", menu: "Set by (player or talents)", cell: (m) => <SetByCell member={m} /> },
+	professions: {
+		label: "Professions",
+		sort: "profession",
+		cell: (m) => (
+			<TableCell className="num">{professionList(primaryProfessions(m)) || (m.profileMissing ? "–" : "")}</TableCell>
+		),
+	},
+	secondary: {
+		label: "Secondary",
+		menu: "Secondary professions",
+		cell: (m) => (
+			<TableCell className="num text-muted-foreground">
+				{professionList((m.professions ?? []).filter((p) => p.secondary))}
+			</TableCell>
+		),
+	},
+	ilvl: {
+		label: "Item level",
+		sort: "ilvl",
+		align: "right",
+		cell: (m) => <TableCell className="num text-right">{m.averageItemLevel ?? ""}</TableCell>,
+	},
+	seen: {
+		label: "Last synced",
+		sort: "seen",
+		align: "right",
+		cell: (m) => (
+			<TableCell className="num text-right text-muted-foreground">
+				<LastSynced synced={m.synced} />
+			</TableCell>
+		),
+	},
+} satisfies Record<string, Column>;
+type ColumnKey = keyof typeof COLUMNS;
+const COLUMN_KEYS = Object.keys(COLUMNS) as ColumnKey[];
+/** Valid keys, each once, in table order. */
+const cleanColumns = (keys: string[]) => COLUMN_KEYS.filter((k) => keys.includes(k));
+
+/** The built-in views (the roster's tabs before). */
+const PRESETS = [
+	{ key: "overview", label: "Overview", cols: ["race", "spec", "ilvl", "seen"] },
+	{ key: "raid", label: "Raid", cols: ["spec", "stats", "ilvl", "seen"] },
+	{ key: "gear", label: "Gear", cols: ["wears", "wields", "armorPref", "weaponPref", "stats", "setBy"] },
+	{ key: "crafting", label: "Crafting", cols: ["professions", "secondary"] },
+] as const satisfies { key: string; label: string; cols: ColumnKey[] }[];
+type PresetKey = (typeof PRESETS)[number]["key"];
+const presetOf = (key: PresetKey | undefined) => PRESETS.find((p) => p.key === (key ?? "overview")) ?? PRESETS[0];
+/** With the member panel open: the view's first columns only. */
+const COLUMNS_BESIDE_PANEL = 3;
+
 /** ?class= is the class's name: "druid". */
 const classSlug = (id: number) => className(id).toLowerCase().replace(/\s+/g, "");
 const CLASS_BY_SLUG = new Map(Object.keys(CLASSES).map((id) => [classSlug(Number(id)), Number(id)]));
 
 /**
- * Only what differs from the default is in the URL: sort by level (highest
- * first), under level 10 and level 60-only off, unclaimed characters shown.
- * `dir` only when it's the other way from how that column starts.
+ * Only what differs from the default is in the URL: the Overview view, sort
+ * by level (highest first), under level 10 and level 60-only off, unclaimed
+ * characters shown. `dir` only when it's the other way from how that column
+ * starts. `cols` only when the columns differ from the view's.
  */
 type Search = {
-	view?: Exclude<View, "overview">;
+	view?: Exclude<PresetKey, "overview">;
+	cols?: string;
+	member?: string;
 	q?: string;
 	class?: string;
 	sort?: Exclude<SortKey, "level">;
@@ -79,7 +164,15 @@ const REMEMBERED = ["sort", "dir", "max", "low", "unclaimed"] as const;
 
 const parseSearch = (search: Record<string, unknown>): Search => {
 	const out: Search = {};
-	if (search.view === "stats" || search.view === "gear" || search.view === "professions") out.view = search.view;
+	if (PRESETS.some((p) => p.key !== "overview" && p.key === search.view)) out.view = search.view as Search["view"];
+	// Older links: the Stat priority and Professions tabs.
+	if (search.view === "stats") out.view = "raid";
+	if (search.view === "professions") out.view = "crafting";
+	if (typeof search.cols === "string") {
+		const cols = cleanColumns(search.cols.split(","));
+		if (cols.length) out.cols = cols.join(",");
+	}
+	if (typeof search.member === "string" && /^[\p{L}\p{N}-]{1,64}$/u.test(search.member)) out.member = search.member;
 	// The router parses "?q=60" as a number; take it back as text.
 	if ((typeof search.q === "string" && search.q) || typeof search.q === "number") out.q = String(search.q);
 	if (typeof search.class === "string" && CLASS_BY_SLUG.has(search.class)) out.class = search.class;
@@ -110,18 +203,29 @@ function GuildPage() {
 	return <Roster members={data.members} />;
 }
 
-type GuildData = NonNullable<FunctionReturnType<typeof api.guilds.get>>;
-type Member = Extract<GuildData, { hidden: false }>["members"][number];
-
 function Roster({ members }: { members: Member[] }) {
+	const params = Route.useParams();
 	const { values, set } = useRememberedSearch({
 		page: "roster",
 		search: Route.useSearch(),
 		remembered: REMEMBERED,
 		parse: parseSearch,
 	});
-	const view: View = values.view ?? "overview";
-	const setView = (v: View) => set({ view: v === "overview" ? undefined : v });
+	const preset = presetOf(values.view);
+	const columns: ColumnKey[] = values.cols ? cleanColumns(values.cols.split(",")) : [...preset.cols];
+	const { data: prefs } = useSuspenseQuery(viewPrefsQuery);
+	const saved = prefs?.rosterViews ?? [];
+	// A saved view is active when its columns are the ones shown.
+	const activeSaved = values.cols ? saved.find((v) => cleanColumns(v.cols).join(",") === columns.join(",")) : undefined;
+	const setColumns = (cols: ColumnKey[]) => {
+		const clean = cleanColumns(cols);
+		set({ cols: clean.join(",") === preset.cols.join(",") ? undefined : clean.join(",") });
+	};
+	const selected = values.member ? members.find((m) => m.slug === values.member) : undefined;
+	const select = (slug: string | undefined) => set({ member: slug });
+	const shown = selected ? columns.slice(0, COLUMNS_BESIDE_PANEL) : columns;
+	const hidden = columns.slice(shown.length);
+
 	const [search, setSearch] = useSearchText(values.q, (q) => set({ q }));
 	const classFilter = (values.class && CLASS_BY_SLUG.get(values.class)) ?? null;
 	const setClassFilter = (id: number | null) => set({ class: id === null ? undefined : classSlug(id) });
@@ -262,30 +366,33 @@ function Roster({ members }: { members: Member[] }) {
 							</button>
 						))}
 				</div>
-				<div className="ml-auto flex items-center gap-2">
-					{hiddenLow > 0 && (
-						<button
-							type="button"
-							className="text-xs text-muted-foreground hover:text-foreground"
-							title="Show them"
-							onClick={() => setFilters({ ...filters, underMin: true })}
-						>
-							<span className="num">{hiddenLow}</span> under level {ROSTER_MIN_LEVEL} hidden
-						</button>
-					)}
-					<FilterMenu filters={filters} onChange={setFilters} />
-				</div>
 			</div>
 
-			<Tabs value={view} onValueChange={(v) => setView(v as View)}>
-				<TabsList>
-					{VIEWS.map((v) => (
-						<TabsTrigger key={v.key} value={v.key}>
-							{v.label}
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
+			<RosterViews
+				presets={PRESETS}
+				activePreset={values.cols ? undefined : preset.key}
+				saved={saved}
+				activeSaved={activeSaved?.name}
+				options={COLUMN_KEYS.map((key) => ({ key, label: (COLUMNS[key] as Column).menu ?? COLUMNS[key].label }))}
+				columns={columns}
+				changed={!!values.cols && !activeSaved}
+				canSave={prefs !== null}
+				onPreset={(key) => set({ view: key === "overview" ? undefined : (key as Search["view"]), cols: undefined })}
+				onSaved={(view) => setColumns(cleanColumns(view.cols))}
+				onColumns={(cols) => setColumns(cleanColumns(cols))}
+			>
+				{hiddenLow > 0 && (
+					<button
+						type="button"
+						className="text-xs text-muted-foreground hover:text-foreground"
+						title="Show them"
+						onClick={() => setFilters({ ...filters, underMin: true })}
+					>
+						<span className="num">{hiddenLow}</span> under level {ROSTER_MIN_LEVEL} hidden
+					</button>
+				)}
+				<FilterMenu filters={filters} onChange={setFilters} />
+			</RosterViews>
 
 			<Table className="table-sticky roster-table w-max min-w-full">
 				<TableHeader>
@@ -294,47 +401,36 @@ function Roster({ members }: { members: Member[] }) {
 						{header("level", "Level", "right")}
 						{/* Every column at every width: a narrow pane scrolls the table
 						    sideways (.roster-table in app.css). */}
-						{view === "overview" && (
-							<>
-								{header("class", "Race and class")}
-								<TableHead>Talents</TableHead>
-								{header("ilvl", "Item level", "right")}
-								{header("seen", "Last synced", "right")}
-							</>
-						)}
-						{view === "stats" && (
-							<>
-								<TableHead>Talents</TableHead>
-								<TableHead>1st</TableHead>
-								<TableHead>2nd</TableHead>
-								<TableHead>3rd</TableHead>
-							</>
-						)}
-						{view === "gear" && (
-							<>
-								<TableHead>Wears</TableHead>
-								<TableHead>Wields</TableHead>
-								<TableHead>Prefers armor</TableHead>
-								<TableHead>Prefers weapons</TableHead>
-								<TableHead>Stats</TableHead>
-								<TableHead>Set by</TableHead>
-							</>
-						)}
-						{view === "professions" && (
-							<>
-								{header("profession", "Professions")}
-								<TableHead>Secondary</TableHead>
-							</>
-						)}
+						{shown.map((key) => {
+							const c: Column = COLUMNS[key];
+							return c.sort ? (
+								<Fragment key={key}>{header(c.sort, c.label, c.align)}</Fragment>
+							) : (
+								<TableHead key={key} className={cn(c.align === "right" && "text-right")}>
+									{c.label}
+								</TableHead>
+							);
+						})}
 					</TableRow>
 				</TableHeader>
 				<TableBody>
 					{rows.map((m) => (
-						<TableRow key={m._id}>
-							<TableCell>
+						<TableRow
+							key={m._id}
+							data-selected={m.slug === selected?.slug || undefined}
+							className="cursor-pointer data-selected:bg-selected data-selected:hover:bg-selected"
+							onClick={(e) => {
+								// Links and buttons inside the row do their own thing.
+								if ((e.target as HTMLElement).closest("a, button")) return;
+								select(m.slug === selected?.slug ? undefined : m.slug);
+							}}
+						>
+							<TableCell className={cn(m.slug === selected?.slug && "shadow-[inset_2px_0_0_var(--highlight)]")}>
 								<Link
-									to="/c/$region/$slug"
-									params={(p) => ({ region: p.region ?? "us", slug: m.slug })}
+									to="."
+									search={(prev: Record<string, unknown>) => ({ ...prev, member: m.slug })}
+									replace
+									resetScroll={false}
 									className="hover:underline underline-offset-4"
 								>
 									<ClassText classId={m.classId} className="font-medium">
@@ -342,89 +438,94 @@ function Roster({ members }: { members: Member[] }) {
 									</ClassText>{" "}
 									<span className="text-muted-foreground">{m.surname}</span>
 								</Link>
-								{!m.synced && (
-									<Tooltip>
-										<TooltipTrigger
-											render={
-												<span
-													className="ml-1.5 inline-flex translate-y-[2px] text-muted-foreground/60"
-													role="img"
-													aria-label="Not published by Blizzard yet"
-												/>
-											}
-										>
-											<HugeiconsIcon icon={HourglassIcon} size={13} strokeWidth={1.75} />
-										</TooltipTrigger>
-										<TooltipContent side="right" className="block max-w-72">
-											{UNFETCHED_NOTE}
-										</TooltipContent>
-									</Tooltip>
-								)}
-								{m.claimed && (
-									<Tooltip>
-										<TooltipTrigger
-											render={
-												<span
-													className="ml-1.5 inline-flex translate-y-[2px] text-muted-foreground/70 hover:text-foreground"
-													role="img"
-													aria-label={m.battletag ? `Claimed by ${m.battletag}` : "Claimed on Guildie"}
-												/>
-											}
-										>
-											<HugeiconsIcon icon={CheckmarkBadge01Icon} size={14} strokeWidth={1.75} />
-										</TooltipTrigger>
-										{/* Only guild members get BattleTags (guilds.get), and only from players who haven't hidden theirs. */}
-										<TooltipContent side="right" className="block max-w-72 space-y-0.5">
-											{m.battletag && <p className="font-medium">{m.battletag}</p>}
-											<p className={m.battletag ? "text-muted-foreground" : undefined}>Claimed on Guildie</p>
-										</TooltipContent>
-									</Tooltip>
-								)}
-								{m.main && (
-									<span className="pill ml-1.5 px-1.5 py-0 text-[0.6875rem]" title="Their main">
-										Main
-									</span>
-								)}
+								<MemberMarks member={m} />
 							</TableCell>
 							<TableCell className="num text-right">{m.level}</TableCell>
-							{view === "overview" && (
-								<>
-									<TableCell>
-										<span className="text-muted-foreground">{raceName(m.raceId)} </span>
-										<ClassText classId={m.classId}>{className(m.classId)}</ClassText>
-									</TableCell>
-									<TalentsCell member={m} />
-									<TableCell className="num text-right">{m.averageItemLevel ?? ""}</TableCell>
-									<TableCell className="num text-right text-muted-foreground">
-										<LastSynced synced={m.synced} />
-									</TableCell>
-								</>
-							)}
-							{view === "stats" && <StatCells member={m} />}
-							{view === "gear" && <GearCells member={m} />}
-							{view === "professions" && (
-								<>
-									<TableCell className="num">
-										{professionList(primaryProfessions(m)) || (m.profileMissing ? "–" : "")}
-									</TableCell>
-									<TableCell className="num text-muted-foreground">
-										{professionList((m.professions ?? []).filter((p) => p.secondary))}
-									</TableCell>
-								</>
-							)}
+							{shown.map((key) => (
+								<Fragment key={key}>{COLUMNS[key].cell(m)}</Fragment>
+							))}
 						</TableRow>
 					))}
 				</TableBody>
 			</Table>
 			{rows.length === 0 && <p className="py-6 text-center text-muted-foreground">Nobody matches.</p>}
 			<p className="mt-4 text-xs text-muted-foreground">
-				{view === "stats"
-					? "What each character looks for on gear, from their main talent tree. A general guide; players can change their own on their character's page."
-					: view === "gear"
-						? "What each character can wear and wield at their level, and what they look for on gear. From their talents unless the player set it on their character's Preferences."
-						: "Talents, professions, gear and last synced fill in once a character is level 10 and has logged out. Blizzard's API doesn't say who's online right now."}
+				{hidden.length > 0 && (
+					<>
+						Hidden while {selected?.name}'s panel is open: {hidden.map((k) => COLUMNS[k].label).join(", ")}.{" "}
+					</>
+				)}
+				Click a member for everything about them. Talents, professions, gear and last synced fill in once a character is
+				level 10 and has logged out.
 			</p>
+			{selected && (
+				<MemberPanel
+					member={selected}
+					region={params.region}
+					onClose={() => select(undefined)}
+					onPrev={neighbour(-1)}
+					onNext={neighbour(1)}
+				/>
+			)}
 		</section>
+	);
+
+	/** The member above or below the open one, for the panel's arrows and keys. */
+	function neighbour(step: -1 | 1) {
+		const i = rows.findIndex((m) => m.slug === selected?.slug);
+		const next = i >= 0 ? rows[i + step] : undefined;
+		return next ? () => select(next.slug) : undefined;
+	}
+}
+
+/** The marks after a name: not published yet, claimed (with the BattleTag), their main. */
+function MemberMarks({ member: m }: { member: Member }) {
+	return (
+		<>
+			{!m.synced && (
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<span
+								className="ml-1.5 inline-flex translate-y-[2px] text-muted-foreground/60"
+								role="img"
+								aria-label="Not published by Blizzard yet"
+							/>
+						}
+					>
+						<HugeiconsIcon icon={HourglassIcon} size={13} strokeWidth={1.75} />
+					</TooltipTrigger>
+					<TooltipContent side="right" className="block max-w-72">
+						{UNFETCHED_NOTE}
+					</TooltipContent>
+				</Tooltip>
+			)}
+			{m.claimed && (
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<span
+								className="ml-1.5 inline-flex translate-y-[2px] text-muted-foreground/70 hover:text-foreground"
+								role="img"
+								aria-label={m.battletag ? `Claimed by ${m.battletag}` : "Claimed on Guildie"}
+							/>
+						}
+					>
+						<HugeiconsIcon icon={CheckmarkBadge01Icon} size={14} strokeWidth={1.75} />
+					</TooltipTrigger>
+					{/* Only guild members get BattleTags (guilds.get), and only from players who haven't hidden theirs. */}
+					<TooltipContent side="right" className="block max-w-72 space-y-0.5">
+						{m.battletag && <p className="font-medium">{m.battletag}</p>}
+						<p className={m.battletag ? "text-muted-foreground" : undefined}>Claimed on Guildie</p>
+					</TooltipContent>
+				</Tooltip>
+			)}
+			{m.main && (
+				<span className="pill ml-1.5 px-1.5 py-0 text-[0.6875rem]" title="Their main">
+					Main
+				</span>
+			)}
+		</>
 	);
 }
 
@@ -454,10 +555,6 @@ function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (next: 
 	);
 }
 
-const primaryProfessions = (m: Member) => (m.professions ?? []).filter((p) => !p.secondary);
-const professionList = (list: Member["professions"]) =>
-	(list ?? []).map((p) => `${p.name}${p.skill ? ` ${p.skill}` : ""}`).join(", ");
-
 /**
  * Points per tree, main tree first: "Feral 21 · Restoration 5". With dual
  * spec, the main spec's build and the off spec's tree after a slash
@@ -486,153 +583,94 @@ function TalentsCell({ member: m }: { member: Member }) {
 }
 
 /**
- * The stat priority view's cells: their talents, then first to third. A
- * player's own choice is marked, since it no longer follows the talents.
+ * First to third stat, the first brighter. A player's own choice is marked,
+ * since it no longer follows the talents.
  */
-function StatCells({ member: m }: { member: Member }) {
+function StatsCell({ member: m }: { member: Member }) {
 	const p = m.statPriority;
 	return (
-		<>
-			<TalentsCell member={m} />
-			{[0, 1, 2].map((i) => (
-				<TableCell key={i} className={cn(i > 0 && "text-muted-foreground")}>
-					{p ? PRIORITY_STATS[p.stats[i]] : ""}
-					{i === 2 && p?.chosen && (
-						<Tooltip>
-							<TooltipTrigger render={<span className="ml-1.5 text-muted-foreground/70" />}>set</TooltipTrigger>
-							<TooltipContent side="left">
-								{p.tree ? `Chosen by the player: ${p.tree}'s priority` : "Chosen by the player"}, not from their talents
-							</TooltipContent>
-						</Tooltip>
-					)}
-				</TableCell>
+		<TableCell>
+			{p?.stats.slice(0, 3).map((s, i) => (
+				<span key={s} className={cn(i > 0 && "text-muted-foreground")}>
+					{i > 0 && ", "}
+					{PRIORITY_STATS[s]}
+				</span>
 			))}
-		</>
+			{p?.chosen && (
+				<Tooltip>
+					<TooltipTrigger render={<span className="ml-1.5 text-muted-foreground/70" />}>set</TooltipTrigger>
+					<TooltipContent side="left">
+						{p.tree ? `Chosen by the player: ${p.tree}'s priority` : "Chosen by the player"}, not from their talents
+					</TooltipContent>
+				</Tooltip>
+			)}
+		</TableCell>
 	);
 }
 
-type Synced = { kind: "app"; at?: number } | { kind: "blizzard"; at: number; checkedAt?: number } | undefined;
-
-const fullTime = (at: number) =>
-	new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-/**
- * How current a character's data is. A small controller icon when it came
- * from the game itself (the player's Guildie app synced it); otherwise
- * Blizzard's, as of their last logout. Hover says which.
- */
-function LastSynced({ synced }: { synced: Synced }) {
-	if (!synced?.at) return null;
+/** The heaviest body armor they can wear and shields, then the next armor and its level. */
+function WearsCell({ member: m }: { member: Member }) {
+	const { best, next, shield } = gearOf(m);
 	return (
-		<Tooltip>
-			<TooltipTrigger render={<span className="inline-flex items-center justify-end gap-1.5" />}>
-				{synced.kind === "app" && (
-					<HugeiconsIcon
-						icon={GameController03Icon}
-						size={14}
-						strokeWidth={1.75}
-						className="text-foreground/80"
-						aria-label="Synced in game"
-					/>
-				)}
-				{ago(synced.at)}
-			</TooltipTrigger>
-			<TooltipContent side="left">
-				{synced.kind === "app" ? (
-					<>Synced from the game with the Guildie app, {fullTime(synced.at)}</>
-				) : (
-					<>
-						From Blizzard, as of their last logout ({fullTime(synced.at)})
-						{synced.checkedAt ? `. Checked ${ago(synced.checkedAt)}.` : ""}
-					</>
-				)}
-			</TooltipContent>
-		</Tooltip>
+		<TableCell>
+			{best?.type.name}
+			{shield && <span className="text-muted-foreground">, {shield.type.name}</span>}
+			{next && (
+				<span className="text-muted-foreground">
+					{best ? " · " : ""}
+					{next.type.name} at <span className="num">{next.from}</span>
+				</span>
+			)}
+		</TableCell>
 	);
 }
 
-/** The armor or weapon types a member's player prefers, first to last; ones their class can't use are left out (as gearPrefs does). */
-const preferredTypes = (m: Member, kind: "armor" | "weapon") =>
-	typesOf(m.gearPreference?.[kind]).filter((t) => canPrefer(CLASS_RULES[m.classId], kind, t));
-
-const isShield = (t: ProficiencyType) => t.key === `armor:${ARMOR_SUBCLASS.SHIELD}`;
-
-/**
- * The Gear view's cells: what the class can use at their level (the heaviest
- * body armor and shields; weapons, hover for everything with the levels later
- * ones come at), the armor and weapon types and stats they look for, and
- * whether the player set those or they follow the talents.
- */
-function GearCells({ member: m }: { member: Member }) {
-	const all = proficienciesOf(m.classId);
-	const now = all.filter((p) => p.from <= m.level);
-	const body = all.filter((p) => p.type.group === "armor");
-	const best = body.filter((p) => p.from <= m.level).at(-1);
-	const next = body.find((p) => p.from > m.level);
-	const shield = now.find((p) => isShield(p.type));
-	const weapons = now.filter(
-		(p) => p.type.group === "melee" || p.type.group === "ranged" || p.type.kind === "dualWield",
+/** The weapons they can use now; hover for everything, later ones with their level. */
+function WieldsCell({ member: m }: { member: Member }) {
+	const { all, weapons } = gearOf(m);
+	return (
+		<TableCell>
+			{all.length > 0 && (
+				<Tooltip>
+					<TooltipTrigger render={<span className="block max-w-64 truncate" />}>
+						{weapons.map((w) => w.type.name).join(", ")}
+					</TooltipTrigger>
+					<TooltipContent side="bottom" className="block max-w-80">
+						<CanUseList all={all} level={m.level} />
+					</TooltipContent>
+				</Tooltip>
+			)}
+		</TableCell>
 	);
+}
+
+/** Whether the player set their stats and gear types or they follow the talents. */
+function SetByCell({ member: m }: { member: Member }) {
 	const p = m.statPriority;
 	const gearSet = preferredTypes(m, "armor").length > 0 || preferredTypes(m, "weapon").length > 0;
-
 	return (
-		<>
-			<TableCell>
-				{best?.type.name}
-				{shield && <span className="text-muted-foreground">, {shield.type.name}</span>}
-				{next && (
-					<span className="text-muted-foreground">
-						{best ? " · " : ""}
-						{next.type.name} at <span className="num">{next.from}</span>
-					</span>
-				)}
-			</TableCell>
-			<TableCell>
-				{all.length > 0 && (
-					<Tooltip>
-						<TooltipTrigger render={<span className="block max-w-64 truncate" />}>
-							{weapons.map((w) => w.type.name).join(", ")}
-						</TooltipTrigger>
-						<TooltipContent side="bottom" className="block max-w-80">
-							<CanUseList all={all} level={m.level} />
-						</TooltipContent>
-					</Tooltip>
-				)}
-			</TableCell>
-			<PreferenceCell member={m} kind="armor" />
-			<PreferenceCell member={m} kind="weapon" />
-			<TableCell>
-				{p?.stats.slice(0, 3).map((s, i) => (
-					<span key={s} className={cn(i > 0 && "text-muted-foreground")}>
-						{i > 0 && ", "}
-						{PRIORITY_STATS[s]}
-					</span>
-				))}
-			</TableCell>
-			<TableCell className="text-muted-foreground">
-				{(p || gearSet) && (
-					<Tooltip>
-						<TooltipTrigger render={<span className={cn(p?.chosen || gearSet ? "text-foreground" : undefined)} />}>
-							{p?.chosen || gearSet ? "Player" : "Talents"}
-						</TooltipTrigger>
-						<TooltipContent side="left" className="block max-w-72 space-y-1">
-							<p>
-								Stats:{" "}
-								{!p
-									? "none for this class yet"
-									: p.chosen
-										? p.tree
-											? `chosen by the player (${p.tree}'s priority)`
-											: "the player's own"
-										: `from their talents (${p.tree})`}
-							</p>
-							<p>Armor and weapon types: {gearSet ? "chosen by the player" : "not set, any they can use"}</p>
-						</TooltipContent>
-					</Tooltip>
-				)}
-			</TableCell>
-		</>
+		<TableCell className="text-muted-foreground">
+			{(p || gearSet) && (
+				<Tooltip>
+					<TooltipTrigger render={<span className={cn(p?.chosen || gearSet ? "text-foreground" : undefined)} />}>
+						{p?.chosen || gearSet ? "Player" : "Talents"}
+					</TooltipTrigger>
+					<TooltipContent side="left" className="block max-w-72 space-y-1">
+						<p>
+							Stats:{" "}
+							{!p
+								? "none for this class yet"
+								: p.chosen
+									? p.tree
+										? `chosen by the player (${p.tree}'s priority)`
+										: "the player's own"
+									: `from their talents (${p.tree})`}
+						</p>
+						<p>Armor and weapon types: {gearSet ? "chosen by the player" : "not set, any they can use"}</p>
+					</TooltipContent>
+				</Tooltip>
+			)}
+		</TableCell>
 	);
 }
 
@@ -645,31 +683,5 @@ function PreferenceCell({ member: m, kind }: { member: Member; kind: "armor" | "
 			{types.map((t) => nameOf(kind, t)).join(", ")}
 			<span className="text-muted-foreground">, {strictness(types.length, !!m.gearPreference?.[kind]?.strict)}</span>
 		</TableCell>
-	);
-}
-
-/** Everything a class can use, by group, later ones muted with their level (like a character's "Can use"). */
-function CanUseList({ all, level }: { all: ReturnType<typeof proficienciesOf>; level: number }) {
-	return (
-		<dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
-			{GROUPS.map((g) => {
-				const list = all.filter((p) => p.type.group === g.key);
-				if (!list.length) return null;
-				return (
-					<div key={g.key} className="contents">
-						<dt className="text-muted-foreground">{g.label}</dt>
-						<dd>
-							{list.map((p, i) => (
-								<span key={p.type.key} className={cn(p.from > level && "text-muted-foreground")}>
-									{i > 0 && ", "}
-									{p.type.name}
-									{p.from > level && <span className="num"> at {p.from}</span>}
-								</span>
-							))}
-						</dd>
-					</div>
-				);
-			})}
-		</dl>
 	);
 }
