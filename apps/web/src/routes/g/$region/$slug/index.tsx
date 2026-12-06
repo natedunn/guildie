@@ -336,7 +336,34 @@ function Roster({ members }: { members: Member[] }) {
 
 	return (
 		<section className="@container pb-10">
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+			<RosterViews
+				presets={PRESETS}
+				activePreset={values.cols ? undefined : preset.key}
+				saved={saved}
+				activeSaved={activeSaved?.name}
+				options={COLUMN_KEYS.map((key) => ({ key, label: (COLUMNS[key] as Column).menu ?? COLUMNS[key].label }))}
+				columns={columns}
+				changed={!!values.cols && !activeSaved}
+				canSave={prefs !== null}
+				onPreset={(key) => set({ view: key === "overview" ? undefined : (key as Search["view"]), cols: undefined })}
+				onSaved={(view) => setColumns(cleanColumns(view.cols))}
+				onColumns={(cols) => setColumns(cleanColumns(cols))}
+				actions={
+					<>
+						{hiddenLow > 0 && (
+							<button
+								type="button"
+								className="text-xs text-muted-foreground hover:text-foreground"
+								title="Show them"
+								onClick={() => setFilters({ ...filters, underMin: true })}
+							>
+								<span className="num">{hiddenLow}</span> under level {ROSTER_MIN_LEVEL} hidden
+							</button>
+						)}
+						<FilterMenu filters={filters} onChange={setFilters} />
+					</>
+				}
+			>
 				<SearchInput
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
@@ -367,35 +394,9 @@ function Roster({ members }: { members: Member[] }) {
 							</button>
 						))}
 				</div>
-			</div>
-
-			<RosterViews
-				presets={PRESETS}
-				activePreset={values.cols ? undefined : preset.key}
-				saved={saved}
-				activeSaved={activeSaved?.name}
-				options={COLUMN_KEYS.map((key) => ({ key, label: (COLUMNS[key] as Column).menu ?? COLUMNS[key].label }))}
-				columns={columns}
-				changed={!!values.cols && !activeSaved}
-				canSave={prefs !== null}
-				onPreset={(key) => set({ view: key === "overview" ? undefined : (key as Search["view"]), cols: undefined })}
-				onSaved={(view) => setColumns(cleanColumns(view.cols))}
-				onColumns={(cols) => setColumns(cleanColumns(cols))}
-			>
-				{hiddenLow > 0 && (
-					<button
-						type="button"
-						className="text-xs text-muted-foreground hover:text-foreground"
-						title="Show them"
-						onClick={() => setFilters({ ...filters, underMin: true })}
-					>
-						<span className="num">{hiddenLow}</span> under level {ROSTER_MIN_LEVEL} hidden
-					</button>
-				)}
-				<FilterMenu filters={filters} onChange={setFilters} />
 			</RosterViews>
 
-			<div className="surface-card roster-card">
+			<div className="surface-card card-clip roster-card">
 				<Table className="table-sticky roster-table w-max min-w-full">
 					<TableHeader>
 						<TableRow>
