@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.5
+
 ### New
 
 - **Guildie:** The roster has views instead of tabs: Overview, Specs, Gear and Crafting, or pick your own columns and save them as a view. Each member's spec shows with its icon, and their off spec next to it. Click a member to see their specs, gear and professions in a panel beside the table.

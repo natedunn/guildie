@@ -1,6 +1,6 @@
 {
 	"name": "@guildie/desktop",
-	"version": "0.4.4",
+	"version": "0.4.5",
 	"private": true,
 	"description": "Guildie for Windows: the site in its own window, plus the addon uploader.",
 	"author": "Guildie",
