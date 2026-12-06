@@ -94,7 +94,8 @@ OAuth scope, connection field and tool list:
 - `guildie:write` (`canWrite`, `writerOf`), "change your characters' stat
   priority and gear preferences", ticked by default:
   - `set_stat_priority`: 3 to 10 stats with a steepness, a talent tree's, or
-    reset to their talents.
+    reset to their talents; `spec: "off"` sets a dual-spec character's off
+    spec's (the main spec is chosen on the site, Preferences).
   - `set_gear_preference`: preferred (or only) armor and weapon types.
 
   Through `setStatPriority` and `setGearPreference` in

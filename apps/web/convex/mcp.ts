@@ -423,10 +423,18 @@ export const guildRoster = internalQuery({
 		for (const c of members) {
 			const p = await pickProfile(ctx, c);
 			const professions = p.professions.map((x) => `${x.name}${x.skill !== undefined ? ` ${x.skill}` : ""}`).join(", ");
-			const talents = p.talentTrees
-				?.filter((t) => t.points > 0)
-				.map((t) => `${t.name} ${t.points}`)
-				.join("/");
+			// The main spec's build (dual spec: the player's choice), then the off spec's tree.
+			const specs = specInputs(p, await preferencesOf(ctx, await claimOf(ctx, c)));
+			const offTree = specs.offTalentTrees?.find((t) => t.points > 0);
+			const talents = [
+				specs.talentTrees
+					?.filter((t) => t.points > 0)
+					.map((t) => `${t.name} ${t.points}`)
+					.join("/"),
+				offTree ? `off spec ${offTree.name}` : "",
+			]
+				.filter(Boolean)
+				.join(", ");
 			const text = [
 				`${fullName(c)}: ${p.level} ${raceName(c.raceId)} ${className(c.classId)}`,
 				c.rank === 0 ? "guild master" : `rank ${c.rank}`,
@@ -487,24 +495,36 @@ export const character = internalQuery({
 			}${mine ? " (your character)" : ""}.`,
 		];
 		if (p.averageItemLevel) lines.push(`Item level: ${p.averageItemLevel}`);
-		const trees = p.talentTrees?.filter((t) => t.points > 0);
-		if (trees?.length) {
-			lines.push(`Talents: ${trees.map((t) => `${t.name} ${t.points}`).join(", ")}`);
-			for (const t of trees) {
-				const picked = t.talents.filter((x) => x.rank > 0).map((x) => `${x.name} ${x.rank}`);
-				if (picked.length) lines.push(`  ${t.name}: ${picked.join(", ")}`);
+		// Dual spec: each build with its talents and stat priority, main first.
+		const offPriority = specs.offTalentTrees
+			? statPriority(c.classId, specs.offTalentTrees, specs.offStatPriority)
+			: undefined;
+		const builds = [
+			{ label: specs.off ? "Main spec" : "", build: specs.main, trees: specs.talentTrees, priority },
+			...(specs.off
+				? [{ label: "Off spec", build: specs.off, trees: specs.offTalentTrees, priority: offPriority }]
+				: []),
+		];
+		for (const b of builds) {
+			const trees = b.trees?.filter((t) => t.points > 0);
+			const head = b.label
+				? `${b.label}${trees?.[0] ? ` (${trees[0].name})` : ""}${b.build?.active ? ", in use in game" : ""}: `
+				: "";
+			if (trees?.length) {
+				lines.push(`${head}Talents: ${trees.map((t) => `${t.name} ${t.points}`).join(", ")}`);
+				for (const t of trees) {
+					const picked = t.talents.filter((x) => x.rank > 0).map((x) => `${x.name} ${x.rank}`);
+					if (picked.length) lines.push(`  ${t.name}: ${picked.join(", ")}`);
+				}
 			}
+			if (b.priority) lines.push(`${b.label ? `${b.label} s` : "S"}tat priority: ${priorityLine(b.priority, true)}`);
 		}
-		if (priority) {
+		// Two builds of the same tree make one spec for suggestions (shared/upgrades.ts specsFor).
+		const topTree = (trees: { name: string; points: number }[]) =>
+			[...trees].sort((a, b) => b.points - a.points)[0]?.name;
+		if (specs.off && specs.main && topTree(specs.off.trees) !== topTree(specs.main.trees)) {
 			lines.push(
-				`Stat priority: ${priority.stats
-					.map((s, i) => {
-						const share = priority.shares[i];
-						return `${PRIORITY_STATS[s] ?? s}${share !== undefined && i > 0 ? ` ×${Math.round(share * 100) / 100}` : ""}`;
-					})
-					.join(" > ")}${priority.tree ? ` (${priority.tree})` : ""}${
-					priority.chosen ? ", chosen by the player" : ", from talents"
-				} (×: worth per point next to the first)`,
+				"Gear suggestions count the main spec's upgrades as upgrades and the off spec's as possible ones, whichever spec they're in.",
 			);
 		}
 		const gearText = gearPrefText(prefs.gearPreference);
@@ -789,6 +809,7 @@ async function priorityText(
 	userId: Id<"users">,
 	slug: string,
 	region: Doc<"ownedCharacters">["region"],
+	spec: "main" | "off" = "main",
 ) {
 	const claim = (
 		await ctx.db
@@ -804,11 +825,23 @@ async function priorityText(
 	const p = row ? await pickProfile(ctx, row) : undefined;
 	const prefs = await preferencesOf(ctx, claim);
 	const specs = p ? specInputs(p, prefs) : undefined;
-	const priority = statPriority(row?.classId ?? claim.classId ?? 0, specs?.talentTrees, prefs.statPriority);
-	if (!priority) return "";
+	const off = spec === "off" && specs?.offTalentTrees;
+	const priority = off
+		? statPriority(row?.classId ?? claim.classId ?? 0, off, prefs.offStatPriority)
+		: statPriority(row?.classId ?? claim.classId ?? 0, specs?.talentTrees, prefs.statPriority);
+	return priority ? priorityLine(priority, false) : "";
+}
+
+/** "Healing > Spirit ×0.8 > Intellect ×0.6 (Holy), from talents". */
+function priorityLine(priority: NonNullable<ReturnType<typeof statPriority>>, long: boolean) {
 	return `${priority.stats
-		.map((s, i) => `${PRIORITY_STATS[s] ?? s}${i > 0 ? ` ×${Math.round((priority.shares[i] ?? 0) * 100) / 100}` : ""}`)
-		.join(" > ")}${priority.tree ? ` (${priority.tree})` : ""}${priority.chosen ? "" : ", from talents"}`;
+		.map((s, i) => {
+			const share = priority.shares[i];
+			return `${PRIORITY_STATS[s] ?? s}${share !== undefined && i > 0 ? ` ×${Math.round(share * 100) / 100}` : ""}`;
+		})
+		.join(" > ")}${priority.tree ? ` (${priority.tree})` : ""}${
+		priority.chosen ? (long ? ", chosen by the player" : "") : ", from talents"
+	}${long ? " (×: worth per point next to the first)" : ""}`;
 }
 
 export const setStatPriorityTool = internalMutation({
@@ -819,8 +852,10 @@ export const setStatPriorityTool = internalMutation({
 		steepness: v.optional(v.string()),
 		tree: v.optional(v.string()),
 		reset: v.optional(v.boolean()),
+		/** Dual spec: whose priority, the main spec's (default) or the off spec's. */
+		spec: v.optional(v.string()),
 	},
-	handler: async (ctx, { connectionId, character, stats, steepness, tree, reset }): Promise<string> => {
+	handler: async (ctx, { connectionId, character, stats, steepness, tree, reset, spec }): Promise<string> => {
 		const userId = await writerOf(ctx, connectionId);
 		const own = await ownCharacter(ctx, userId, character);
 		const picked = [reset ? "reset" : "", tree ? "tree" : "", stats?.length ? "stats" : ""].filter(Boolean);
@@ -828,6 +863,11 @@ export const setStatPriorityTool = internalMutation({
 			throw new ConvexError("Give one of: stats (with an optional steepness), a talent tree, or reset.");
 		const preset = steepness?.trim().toLowerCase();
 		if (preset && !(preset in TIER_PRESETS)) throw new ConvexError("Steepness is even, balanced or steep.");
+		const which = spec?.trim().toLowerCase() === "off" ? "off" : "main";
+		if (spec && !/^(main|off)$/i.test(spec.trim())) throw new ConvexError('Spec is "main" or "off".');
+		if (which === "off" && !(await hasOffSpec(ctx, own.claim))) {
+			throw new ConvexError(`${own.label} has one talent build, so no off spec.`);
+		}
 
 		let choice: Choice;
 		if (reset) {
@@ -843,7 +883,8 @@ export const setStatPriorityTool = internalMutation({
 		} else {
 			// New stats, or the ones they chose before with a new steepness.
 			const names = stats?.length ? stats : undefined;
-			const chosen = (await preferencesOf(ctx, own.claim)).statPriority;
+			const saved = await preferencesOf(ctx, own.claim);
+			const chosen = which === "off" ? saved.offStatPriority : saved.statPriority;
 			const current = chosen?.stats;
 			if (!names && !(preset && current)) {
 				throw new ConvexError(
@@ -865,10 +906,29 @@ export const setStatPriorityTool = internalMutation({
 					: chosen?.tiers;
 			choice = tiers ? { stats: keys, tiers } : { stats: keys };
 		}
-		await setStatPriority(ctx, userId, own.claim.region, own.claim.slug, choice);
-		return `${own.label}'s stat priority is now: ${await priorityText(ctx, userId, own.claim.slug, own.claim.region)}. Gear suggestions on Guildie and in the addon follow it.`;
+		await setStatPriority(ctx, userId, own.claim.region, own.claim.slug, choice, which);
+		return `${own.label}'s ${which === "off" ? "off spec " : ""}stat priority is now: ${await priorityText(ctx, userId, own.claim.slug, own.claim.region, which)}. Gear suggestions on Guildie and in the addon follow it.`;
 	},
 });
+
+/** The claim whose player's preferences a character shows (the first). */
+async function claimOf(ctx: QueryCtx, c: Pick<Doc<"characters">, "flavor" | "region" | "slug">) {
+	return await ctx.db
+		.query("ownedCharacters")
+		.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+		.first();
+}
+
+/** Whether a claimed character has two talent builds (dual spec). */
+async function hasOffSpec(ctx: QueryCtx, claim: Doc<"ownedCharacters">) {
+	const row = await ctx.db
+		.query("characters")
+		.withIndex("by_slug", (q) => q.eq("flavor", claim.flavor).eq("region", claim.region).eq("slug", claim.slug))
+		.first();
+	if (!row) return false;
+	const p = await pickProfile(ctx, row);
+	return specInputs(p, await preferencesOf(ctx, claim)).off !== undefined;
+}
 
 export const setGearPreferenceTool = internalMutation({
 	args: {
