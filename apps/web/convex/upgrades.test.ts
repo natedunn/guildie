@@ -217,6 +217,9 @@ test("dual spec: the off build's spec is the second spec, with its own choice", 
 	assert.ok(r.specs[own?.spec2 ?? ""], "added to the rules for the addon");
 	// Two builds of the same tree: one spec.
 	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: holy }), { spec: "PRIEST:1", spec2: undefined });
+	// The same tree with the player's own stats for the main spec: still one spec, theirs.
+	const mine = { stats: ["SPELL_HEALING_DONE", "SPIRIT", "INTELLECT"] };
+	assert.equal(specsFor(5, holy, mine, r, { trees: holy })?.spec2, undefined);
 	// An off build without the points (a low level second spec): none.
 	assert.deepEqual(specsFor(5, holy, undefined, r, { trees: [tree("Shadow Magic", 5)] }), {
 		spec: "PRIEST:1",

@@ -1,12 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation } from "./_generated/server";
+import { pickProfile } from "./helper";
 import { preferencesOf, updatePreferences } from "./preferences";
 import { vRegion, vTypeChoice } from "./schema";
 import { CLASS_RULES } from "./shared/proficiencies";
 import { steepnessOf, validStats, validTiers } from "./shared/statPriority";
 import { canPrefer, type TypeChoice as GearTypeChoice, typesOf } from "./shared/upgrades";
 import { CLASS_TOKENS, SPECS } from "./shared/weights";
+import { specInputs } from "./upgradeProfiles";
 import { requireUserId } from "./users";
 
 /**
@@ -146,6 +148,14 @@ export async function setMainSpecFor(
 	const claim = await claimOf(ctx, userId, region, slug);
 	const prefs = await preferencesOf(ctx, claim);
 	if ((prefs.mainSpec ?? 1) === group) return;
+	// Only with two builds: swapping on one would hide its stat priority.
+	const row = await ctx.db
+		.query("characters")
+		.withIndex("by_slug", (q) => q.eq("flavor", claim.flavor).eq("region", claim.region).eq("slug", claim.slug))
+		.first();
+	if (!row || specInputs(await pickProfile(ctx, row), prefs).off === undefined) {
+		throw new ConvexError("This character has only one talent build.");
+	}
 	// Each build keeps its stat priority: the main spec's becomes the off spec's.
 	await updatePreferences(ctx, claim, {
 		mainSpec: group === 1 ? undefined : group,

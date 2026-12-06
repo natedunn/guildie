@@ -439,6 +439,10 @@ export function specsFor(
 	if (!main || !off) return main;
 	const other = specsOf(classId, off.trees);
 	if (!other?.talented) return main;
+	// The same tree without stats of its own: the main spec's choice covers it.
+	if (other.spec === specsOf(classId, trees)?.spec && !validStats(off.choice?.stats)) {
+		return { spec: main.spec, spec2: undefined };
+	}
 	const spec2 = oneBuild(classId, off.trees, off.choice, rules)?.spec;
 	return { spec: main.spec, spec2: spec2 !== main.spec ? spec2 : undefined };
 }
