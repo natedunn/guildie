@@ -727,7 +727,9 @@ async function upgradesFor(
 			level: member.level,
 			kind: verdict.kind,
 			gain: verdict.gain,
-			spec: specLabel(rules, verdict, member),
+			// The pill says "Off-spec upgrade", so the spec is just its name.
+			spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+			...(verdict.second && member.offSpec ? { offSpec: true as const } : {}),
 			at: verdict.at,
 			why: explain(info, verdict, f.worn, rules),
 		};
