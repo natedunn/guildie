@@ -5,7 +5,8 @@
 // When the addon changed since the last release but its `## Version` didn't,
 // it bumps that too (the app only replaces players' copies by that version).
 // Pushing the tag runs .github/workflows/desktop-release.yml, which builds the
-// installer and publishes it as the GitHub release installed apps update from.
+// installer and publishes it as the GitHub release installed apps update from,
+// and deploys the MCP server Worker (apps/mcp).
 //
 // Run it on an up-to-date main with a clean tree. Maintainers only (main is
 // protected; admins can push the release commit).

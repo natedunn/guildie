@@ -166,6 +166,13 @@ cd ../mcp && pnpm deploy:prod
 The Convex side ships with the normal deploy (merge to `main`); set the
 variables before or after, it stays off until both are there.
 
+After that, the Worker deploys with each release: pushing a `desktop-v*` tag
+runs the `mcp` job in .github/workflows/desktop-release.yml (`pnpm
+deploy:prod` with the repo's `CLOUDFLARE_API_TOKEN`). Workers Builds doesn't
+deploy it on merge, so a tool merged between releases isn't on
+mcp.guildie.club until the next one; deploy by hand (`cd apps/mcp && pnpm
+deploy:prod`) if it can't wait.
+
 ## Locally
 
 1. `pnpm dev` (the site and this checkout's Convex backend).
