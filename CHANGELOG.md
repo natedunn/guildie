@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.7
+
 ### Fixes
 
 - **Guildie:** Raid gear and other items changed by a hotfix now update once a guildmate wearing them logs out, and their tooltips no longer show one player's enchant and durability.
