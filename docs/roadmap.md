@@ -16,7 +16,7 @@ Where Guildie is headed, roughly in order. Ideas and votes: open an issue
   guildie.club
 - [x] The addon: saves level, gear with tooltips, professions, recipes and
   talents in game
-- [x] The Windows app: the site in a window, installs and updates the addon,
+- [x] The desktop app: the site in a window, installs and updates the addon,
   uploads its data, updates itself (replaced the tray-only helper)
 - [x] In-game tooltips: guildmates who need a reagent, gear-upgrade
   suggestions from stat weights

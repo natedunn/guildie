@@ -206,12 +206,18 @@ export const backfill = internalAction({
 // ---- What pages read ---------------------------------------------------------
 
 export async function catalogOf(ctx: QueryCtx, ids: Iterable<number>) {
+	const unique = [...new Set(ids)];
+	const docs = await Promise.all(
+		unique.map((id) =>
+			ctx.db
+				.query("quests")
+				.withIndex("by_questId", (q) => q.eq("questId", id))
+				.unique(),
+		),
+	);
 	const rows = new Map<number, Doc<"quests">>();
-	for (const id of new Set(ids)) {
-		const row = await ctx.db
-			.query("quests")
-			.withIndex("by_questId", (q) => q.eq("questId", id))
-			.unique();
+	for (const [i, id] of unique.entries()) {
+		const row = docs[i];
 		if (row) rows.set(id, row);
 	}
 	return rows;
@@ -247,63 +253,75 @@ export const mine = query({
 			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.collect();
 		const ownKeys = new Set(owned.map((c) => `${c.region}/${c.slug}`));
-		const characters = [];
+		const uniqueOwned: Doc<"ownedCharacters">[] = [];
 		const seen = new Set<string>();
 		for (const c of owned) {
 			const key = `${c.region}/${c.slug}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
-			const row = await ctx.db
-				.query("characters")
-				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
-				.first();
-			// Hidden from Guildie by the player: off this page too.
-			if (row?.hidden) continue;
-			const profile = row ? await pickProfile(ctx, row) : null;
-			characters.push({
-				key,
-				region: c.region,
-				slug: c.slug,
-				name: c.name,
-				surname: row?.surname,
-				classId: row?.classId ?? c.classId ?? 0,
-				level: profile?.level ?? c.level ?? 0,
-				avatarUrl: row?.avatarUrl,
-				source: profile?.sources.quests,
-				/** When Blizzard's list was last fetched (it changes when the character logs out). */
-				checkedAt: row?.quests?.syncedAt,
-				progress: profile?.quests,
-			});
+			uniqueOwned.push(c);
 		}
+		const [loadedChars, guilds] = await Promise.all([
+			Promise.all(
+				uniqueOwned.map(async (c) => {
+					const row = await ctx.db
+						.query("characters")
+						.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+						.first();
+					// Hidden from Guildie by the player: off this page too.
+					if (row?.hidden) return null;
+					const profile = row ? await pickProfile(ctx, row) : null;
+					return {
+						key: `${c.region}/${c.slug}`,
+						region: c.region,
+						slug: c.slug,
+						name: c.name,
+						surname: row?.surname,
+						classId: row?.classId ?? c.classId ?? 0,
+						level: profile?.level ?? c.level ?? 0,
+						avatarUrl: row?.avatarUrl,
+						source: profile?.sources.quests,
+						/** When Blizzard's list was last fetched (it changes when the character logs out). */
+						checkedAt: row?.quests?.syncedAt,
+						progress: profile?.quests,
+					};
+				}),
+			),
+			guildsOf(ctx, userId),
+		]);
+		const characters = loadedChars.filter((c) => c !== null);
 
 		// Guildmates' quests in progress: questId → who.
-		const guilds = await guildsOf(ctx, userId);
 		const others = new Map<
 			number,
 			{ key: string; region: string; slug: string; name: string; classId: number; level: number }[]
 		>();
-		for (const guild of guilds) {
-			const members = await ctx.db
-				.query("characters")
-				.withIndex("by_guild", (q) => q.eq("guildId", guild._id).eq("inRoster", true))
-				.collect();
-			for (const m of members) {
-				const key = `${m.region}/${m.slug}`;
-				if (ownKeys.has(key)) continue;
-				const p = await pickProfile(ctx, m);
-				for (const q of p.quests ?? []) {
-					const list = others.get(q.id) ?? [];
-					if (list.some((o) => o.key === key)) continue;
-					list.push({ key, region: m.region, slug: m.slug, name: m.name, classId: m.classId, level: p.level });
-					others.set(q.id, list);
-				}
+		const guildRosters = await Promise.all(
+			guilds.map((guild) =>
+				ctx.db
+					.query("characters")
+					.withIndex("by_guild", (q) => q.eq("guildId", guild._id).eq("inRoster", true))
+					.collect(),
+			),
+		);
+		const mateChars = guildRosters.flat().filter((m) => !ownKeys.has(`${m.region}/${m.slug}`));
+		const [mateProfiles, catalog] = await Promise.all([
+			Promise.all(mateChars.map((m) => pickProfile(ctx, m))),
+			catalogOf(
+				ctx,
+				characters.flatMap((c) => (c.progress ?? []).map((q) => q.id)),
+			),
+		]);
+		for (const [i, m] of mateChars.entries()) {
+			const key = `${m.region}/${m.slug}`;
+			const p = mateProfiles[i];
+			for (const q of p.quests ?? []) {
+				const list = others.get(q.id) ?? [];
+				if (list.some((o) => o.key === key)) continue;
+				list.push({ key, region: m.region, slug: m.slug, name: m.name, classId: m.classId, level: p.level });
+				others.set(q.id, list);
 			}
 		}
-
-		const catalog = await catalogOf(
-			ctx,
-			characters.flatMap((c) => (c.progress ?? []).map((q) => q.id)),
-		);
 		return {
 			characters: characters
 				.map(({ progress, ...c }) => ({
@@ -352,9 +370,10 @@ export const guild = query({
 			.query("characters")
 			.withIndex("by_guild", (q) => q.eq("guildId", guild._id).eq("inRoster", true))
 			.collect();
+		const profiles = await Promise.all(members.map((m) => pickProfile(ctx, m)));
 		const logs = [];
-		for (const m of members) {
-			const p = await pickProfile(ctx, m);
+		for (const [i, m] of members.entries()) {
+			const p = profiles[i];
 			if (p.quests) logs.push({ member: m, level: p.level, quests: p.quests });
 		}
 		const catalog = await catalogOf(

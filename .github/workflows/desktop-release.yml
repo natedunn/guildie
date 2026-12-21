@@ -6,8 +6,18 @@ name: Desktop release
 # tag. Cut one by bumping apps/desktop/package.json and pushing the tag
 # desktop-v<that version> (apps/desktop/README.md).
 #
-# Run by hand on a tag, it publishes that tag; on a branch, it only builds and
-# keeps the three builds as workflow artifacts (test builds, never published).
+# The build jobs only build, check and keep their files as workflow artifacts;
+# they can't write to the repo. The publish job, on a tag only, puts them in a
+# draft release and makes it public (and Latest, the one installed apps look
+# at) once everything is in it. It needs the Windows build. The macOS and Linux
+# alphas are left out of the release when their build fails; run the failed
+# jobs again to add them.
+#
+# Run by hand on a tag, it publishes that tag; on a branch, it only builds
+# (test builds in the run's artifacts, never published or deployed).
+#
+# A release also deploys the MCP server Worker (apps/mcp, mcp.guildie.club):
+# unlike the site, Workers Builds doesn't deploy it on merge (docs/mcp.md).
 on:
   push:
     tags:
@@ -17,50 +27,31 @@ on:
 concurrency:
   group: desktop-release-${{ github.ref }}
 
+permissions:
+  contents: read
+
 jobs:
-  # Once, before any build: check the tag and make the release the three
-  # builds upload into. electron-builder's uploads each create a release when
-  # none exists, and parallel ones split 0.3.0 into two; with three platforms
-  # in parallel that would happen every time.
-  release:
+  # Quick, before any build: the tag and the release notes are right.
+  check-tag:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tag matches the app's version
+      - name: Tag matches the app's version, and CHANGELOG.md has its notes
         run: |
           version=$(node -p "require('./apps/desktop/package.json').version")
           echo "Guildie $version"
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+          [ "$GITHUB_REF_TYPE" = "tag" ] || exit 0
+          if [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match apps/desktop/package.json ($version): expected desktop-v$version"
             exit 1
           fi
-
-      # The release desktop-v<version>: a normal one, not a draft
-      # (electron-builder.yml publish.releaseType), and the repo's Latest,
-      # which is the only one installed apps look at.
-      - name: Create the release
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          # The notes are this version's section of CHANGELOG.md (also what the app shows).
-          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '## $version' section"; exit 1; }
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
-          else
-            gh release create "$GITHUB_REF_NAME" --title "$version" --notes-file notes.md --latest
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          grep -qxF "## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $version' section"; exit 1; }
 
   windows:
-    needs: release
+    needs: check-tag
     runs-on: windows-latest
-    permissions:
-      contents: write
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -91,36 +82,29 @@ jobs:
           apps/desktop/capture/dist/GuildieCapture/GuildieCapture.exe --help
           apps/desktop/capture/dist/GuildieCapture/GuildieCapture.exe --auto --parent-pid 4294967295
 
-      # Uploads the installer, its .blockmap and latest.yml into the release.
-      - name: Build and publish
-        if: github.ref_type == 'tag'
-        run: pnpm --filter @guildie/desktop release:win
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # The same installer as Guildie-Setup.exe, so the site can link
-      # releases/latest/download/Guildie-Setup.exe. Updates never use it
-      # (latest.yml names the versioned one).
-      - name: Publish the installer under a fixed name
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          cp "apps/desktop/release/Guildie-Setup-$version.exe" apps/desktop/release/Guildie-Setup.exe
-          gh release upload "$GITHUB_REF_NAME" apps/desktop/release/Guildie-Setup.exe --clobber
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build (not published)
-        if: github.ref_type != 'tag'
+      - name: Build
         run: pnpm --filter @guildie/desktop build:win --publish never
 
+      # The installer under a fixed name too, for links to
+      # releases/latest/download/Guildie-Setup.exe. Updates never use it
+      # (latest.yml names the versioned one).
+      - name: Check the installer
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          cd apps/desktop/release
+          for f in "Guildie-Setup-$version.exe" "Guildie-Setup-$version.exe.blockmap" latest.yml; do test -f "$f"; done
+          grep -F "Guildie-Setup-$version.exe" latest.yml
+          cp "Guildie-Setup-$version.exe" Guildie-Setup.exe
+
       - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
         with:
           name: guildie-desktop-windows
           path: |
             apps/desktop/release/*.exe
-            apps/desktop/release/*.zip
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/latest.yml
+          compression-level: 0
+          overwrite: true
           if-no-files-found: error
 
   # One universal app (Apple Silicon and Intel). Unsigned (ad-hoc) until the
@@ -128,10 +112,9 @@ jobs:
   # signed with the Developer ID and notarized, with no code change
   # (apps/desktop/scripts/package.mjs, README.md "Signing the macOS app").
   mac:
-    needs: release
+    needs: check-tag
     runs-on: macos-latest
-    permissions:
-      contents: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -142,6 +125,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      # Only the app and what it uses (packages/sync), not the website.
       - run: pnpm install --frozen-lockfile --filter "@guildie/desktop..."
 
       - run: pnpm --filter @guildie/desktop check
@@ -152,6 +136,7 @@ jobs:
       - name: Universal2 Python
         run: |
           curl -fsSLo "$RUNNER_TEMP/python.pkg" https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+          pkgutil --check-signature "$RUNNER_TEMP/python.pkg" | grep "Python Software Foundation"
           sudo installer -pkg "$RUNNER_TEMP/python.pkg" -target /
           echo "/Library/Frameworks/Python.framework/Versions/3.12/bin" >> "$GITHUB_PATH"
       - run: |
@@ -180,8 +165,6 @@ jobs:
             echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
           fi
 
-      # Built without publishing, checked, then uploaded: a build that fails
-      # its smoke test never reaches the release.
       - name: Build
         run: pnpm --filter @guildie/desktop build:mac
         env:
@@ -199,39 +182,32 @@ jobs:
           lipo -archs "$app/Contents/MacOS/Guildie"
           codesign --verify --deep --strict "$app"
           codesign -dv "$app" 2>&1 | grep -E "Signature|Authority|TeamIdentifier" || true
-          for f in Guildie-mac-universal.dmg Guildie-mac-universal.zip latest-mac.yml; do test -f "apps/desktop/release/$f"; done
+          for f in Guildie-mac-universal.dmg Guildie-mac-universal.zip Guildie-mac-universal.zip.blockmap latest-mac.yml; do test -f "apps/desktop/release/$f"; done
 
       # The packaged app itself, against the live site.
       - name: Smoke test
         timeout-minutes: 5
         run: apps/desktop/release/mac-universal/Guildie.app/Contents/MacOS/Guildie --smoke-test --url https://guildie.club
 
-      - name: Publish
-        if: github.ref_type == 'tag'
-        working-directory: apps/desktop/release
-        run: |
-          gh release upload "$GITHUB_REF_NAME" --clobber \
-            Guildie-mac-universal.dmg Guildie-mac-universal.zip Guildie-mac-universal.zip.blockmap latest-mac.yml
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
         with:
           name: guildie-desktop-mac
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
+            apps/desktop/release/*.zip.blockmap
+            apps/desktop/release/latest-mac.yml
+          compression-level: 0
+          overwrite: true
           if-no-files-found: error
 
   # An x86_64 AppImage, which updates itself (latest-linux.yml).
   linux:
-    needs: release
+    needs: check-tag
     # 22.04, not latest: the capture helper (PyInstaller) needs the build
     # machine's glibc or newer on players' machines (2.35 here).
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -242,6 +218,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      # Only the app and what it uses (packages/sync), not the website.
       - run: pnpm install --frozen-lockfile --filter "@guildie/desktop..."
 
       - run: pnpm --filter @guildie/desktop check
@@ -281,21 +258,114 @@ jobs:
           chmod +x apps/desktop/release/Guildie-linux-x86_64.AppImage
           xvfb-run --auto-servernum apps/desktop/release/Guildie-linux-x86_64.AppImage --appimage-extract-and-run --smoke-test --url https://guildie.club
 
-      - name: Publish
-        if: github.ref_type == 'tag'
-        working-directory: apps/desktop/release
-        run: |
-          gh release upload "$GITHUB_REF_NAME" --clobber Guildie-linux-x86_64.AppImage latest-linux.yml
-          # electron-updater uses the blockmap for smaller downloads when there is one.
-          if [ -f Guildie-linux-x86_64.AppImage.blockmap ]; then
-            gh release upload "$GITHUB_REF_NAME" --clobber Guildie-linux-x86_64.AppImage.blockmap
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
         with:
           name: guildie-desktop-linux
-          path: apps/desktop/release/*.AppImage
+          path: |
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/latest-linux.yml
+          compression-level: 0
+          overwrite: true
           if-no-files-found: error
+
+  # The only job that can change the release. Waits for all three builds, but
+  # needs only Windows'.
+  publish:
+    needs: [check-tag, windows, mac, linux]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: guildie-desktop-windows
+          path: windows
+      - uses: actions/download-artifact@v4
+        if: needs.mac.result == 'success'
+        with:
+          name: guildie-desktop-mac
+          path: mac
+      - uses: actions/download-artifact@v4
+        if: needs.linux.result == 'success'
+        with:
+          name: guildie-desktop-linux
+          path: linux
+
+      # A draft until it has everything, so a failed upload never shows.
+      - name: Create the release (draft)
+        run: |
+          version=${GITHUB_REF_NAME#desktop-v}
+          # The notes are this version's section of CHANGELOG.md (also what the app shows).
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md's '## $version' section is empty"; exit 1; }
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$version" --notes-file notes.md
+          fi
+
+      # Each system's manifest goes last: apps only see an update whose files
+      # are all there. A system that's already public stays as it is (its
+      # manifest has the hashes of those files), so running this again only
+      # adds what was missing.
+      - name: Upload the builds
+        run: |
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
+          upload() {
+            dir=$1 manifest=$2
+            [ -d "$dir" ] || { echo "::warning::No $dir build in this release"; return 0; }
+            has=$(gh release view "$GITHUB_REF_NAME" --json assets --jq "[.assets[].name] | index(\"$manifest\") != null")
+            if [ "$has" = true ]; then
+              if [ "$draft" != true ]; then
+                echo "$dir is already published"
+                return 0
+              fi
+              gh release delete-asset "$GITHUB_REF_NAME" "$manifest" --yes
+            fi
+            find "$dir" -type f ! -name "$manifest" -exec gh release upload "$GITHUB_REF_NAME" --clobber {} +
+            gh release upload "$GITHUB_REF_NAME" --clobber "$dir/$manifest"
+          }
+          upload windows latest.yml
+          upload mac latest-mac.yml
+          upload linux latest-linux.yml
+
+      - name: Make it public, and the Latest release
+        run: |
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
+          if [ "$draft" = true ]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          fi
+
+  # The MCP server (apps/mcp) ships with each release. Its tools call Convex
+  # functions that deploy with the site on merge, so they're live by now.
+  mcp:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter "@guildie/mcp..."
+
+      - run: pnpm --filter @guildie/mcp check
+      - run: pnpm --filter @guildie/mcp test
+
+      - name: Deploy mcp.guildie.club
+        run: pnpm --filter @guildie/mcp deploy:prod
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

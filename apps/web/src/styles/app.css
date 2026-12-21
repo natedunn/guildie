@@ -91,6 +91,10 @@
 	/* The game's tooltip: navy-black with a light grey edge. */
 	--tooltip: rgb(9 10 23 / 0.95);
 	--tooltip-border: #a3a5b0;
+	/* Money, the game's coin colors (Money in components/money.tsx): the letter after each amount. */
+	--coin-gold: #f2c94c;
+	--coin-silver: #c4c8cf;
+	--coin-copper: #d08a54;
 	--primary: #eee9e1;
 	--primary-foreground: #13110e;
 	--secondary: rgb(255 240 215 / 0.06);
@@ -294,6 +298,50 @@ select:not([multiple]) {
 	}
 }
 
+/* The roster's table sits in a card: rows inset from its edges, the head on
+   the card's fill when it sticks, and when the pane is too narrow for every
+   column it scrolls sideways inside the card rather than out to the pane's
+   edges. */
+.roster-card > [data-slot="table-container"] :is(th, td):first-child {
+	padding-left: 1rem;
+}
+.roster-card > [data-slot="table-container"] :is(th, td):last-child {
+	padding-right: 1rem;
+}
+.roster-card > [data-slot="table-container"] td {
+	height: 2.375rem;
+}
+.roster-card > [data-slot="table-container"] thead th {
+	height: 2.25rem;
+	background-color: var(--card-fill);
+	box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--border) 60%, transparent);
+}
+/* Row lines as faint as the crafting list's (divide-border/60). */
+.roster-card > [data-slot="table-container"] :is(thead, tbody) tr {
+	border-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+@container (width < 72rem) {
+	.roster-card > [data-slot="table-container"]:has(> .roster-table) {
+		width: 100%;
+		margin-inline: 0;
+		padding-inline: 0;
+		border-radius: var(--card-radius);
+	}
+}
+
+/* The roster's member panel (components/roster/member-panel.tsx) is fixed
+   to the right of the window, full height; the pane makes room for it so the
+   table and the pane's scrollbar stay in view. Phones get it as a bottom sheet. */
+@media (min-width: 48rem) {
+	.app-content:has(.member-panel) {
+		margin-right: 360px;
+	}
+	/* The web's breadcrumb bar stops where the panel starts. */
+	.app-main:has(.member-panel) .app-titlebar {
+		right: 360px;
+	}
+}
+
 /* Class colors are the game's; a touch of white keeps Shaman blue legible. */
 .class-color {
 	color: color-mix(in oklab, var(--class) 88%, white);
@@ -381,6 +429,50 @@ select:not([multiple]) {
 		min-width: 0;
 		flex: 1;
 		flex-direction: column;
+	}
+	/* Thin amber sweep along the top edge of the pane while a route loads.
+	   Starts hidden for 120ms so instant cached navigations never flash it. */
+	.app-nav-progress {
+		position: absolute;
+		inset-inline: 0;
+		top: var(--pane-inset);
+		z-index: 30;
+		height: 2px;
+		overflow: hidden;
+		pointer-events: none;
+		opacity: 0;
+		animation: nav-progress-in 120ms ease-out 120ms forwards;
+	}
+	html[data-desktop="true"] .app-nav-progress {
+		top: 40px;
+		left: 4px;
+	}
+	.app-nav-progress-bar {
+		display: block;
+		height: 100%;
+		width: 40%;
+		background: linear-gradient(90deg, transparent, rgb(255 176 96 / 0.85) 55%, transparent);
+		animation: nav-progress-sweep 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.app-nav-progress-bar {
+			width: 100%;
+			background: rgb(255 176 96 / 0.55);
+			animation: none;
+		}
+	}
+	@keyframes nav-progress-in {
+		to {
+			opacity: 1;
+		}
+	}
+	@keyframes nav-progress-sweep {
+		0% {
+			transform: translateX(-100%);
+		}
+		100% {
+			transform: translateX(350%);
+		}
 	}
 	.app-content {
 		position: relative;
@@ -1165,4 +1257,24 @@ select:not([multiple]) {
 	box-shadow:
 		inset 0 1px 0 rgb(255 240 215 / 0.09),
 		inset 0 0 0 1px rgb(255 240 215 / 0.04);
+}
+
+/* Guild map (routes/g/$region/$slug/map.tsx): on wide screens the stage fills
+   what's left of the pane. The map takes the full stage height in its own
+   aspect ratio (leaving at least 16rem + 1rem gap for the list), and the list
+   fills the rest of the width and height. Kept on an abspos container-type:size
+   box so 100cqh always resolves against the stage's laid-out height (never 0). */
+@media (min-width: 64rem) {
+	.guild-map-stage {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: row;
+		align-items: stretch;
+		gap: 1rem;
+		container-type: size;
+	}
+	.guild-map-frame {
+		width: max(0px, min(calc(100cqw - 17rem), calc(100cqh * var(--ratio))));
+	}
 }

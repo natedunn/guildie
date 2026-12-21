@@ -127,15 +127,16 @@ From the repo root, after `pnpm install`. Output in `apps/desktop/release`.
 
 Run each as `pnpm --filter @guildie/desktop <command>`. The `release:*`
 variants (`release:win`, `release:mac`, `release:linux`) also upload to the
-GitHub release (needs `GH_TOKEN`); CI uses `release:win` and uploads the macOS
-and Linux builds itself after their smoke test.
+GitHub release (needs `GH_TOKEN`); CI uses the `build:*` ones and uploads the
+files itself (below).
 
 - The addon goes in as `resources/addon/Guildie` on every OS
   (`Guildie.app/Contents/Resources/addon/Guildie` on macOS), from
   `apps/addon/Guildie` minus `GuildieData.lua` (electron-builder
   `extraResources`). In development the app installs from `apps/addon/Guildie`
-  directly. koffi's binary and the live-pixels capture helper are Windows-only
-  for now.
+  directly. koffi's binary is Windows-only. The live-pixels capture helper
+  (`capture/`, `capture:build`) is built on each OS and goes in as
+  `resources/capture`.
 - Cross-building: the NSIS installer needs `makensis`, and the AppImage needs
   `mksquashfs`; electron-builder's macOS copies of both are Intel-only, so on
   Apple Silicon they run once Rosetta is installed
@@ -156,22 +157,28 @@ published as GitHub Releases, which is where installed apps look for updates.
    too: players' addons are updated only when that number goes up.
 2. Tag that commit `desktop-v<version>` and push the tag:
    `git tag desktop-v0.3.0 && git push origin desktop-v0.3.0`.
-3. The workflow checks the tag matches the version (it fails otherwise) and
-   creates the release `desktop-v0.3.0` once, with this version's CHANGELOG
-   section as notes. Then three jobs build in parallel and upload into it:
+3. The workflow checks the tag matches the version (it fails otherwise), then
+   three jobs build in parallel. They can't write to the repo; they keep their
+   files as workflow artifacts:
    - Windows (`windows-latest`): `Guildie-Setup-0.3.0.exe`, its `.blockmap`,
      `latest.yml`, and the same installer as `Guildie-Setup.exe`.
    - macOS (`macos-latest`): `Guildie-mac-universal.dmg`, `.zip`, the zip's
      `.blockmap` and `latest-mac.yml`, after a smoke test of the packaged app.
-   - Linux (`ubuntu-latest`): `Guildie-linux-x86_64.AppImage` and
-     `latest-linux.yml`, after a smoke test of the AppImage (in `xvfb`).
-     It's a normal release, not a draft (`publish.releaseType: release`), and
-     becomes the repo's **Latest**. If one platform's job fails, re-run it: the
-     others' files stay.
+   - Linux: `Guildie-linux-x86_64.AppImage` and `latest-linux.yml`, after a
+     smoke test of the AppImage (in `xvfb`).
+4. The `publish` job puts them in a **draft** release `desktop-v0.3.0`, with
+   this version's CHANGELOG section as notes, each system's manifest last, and
+   then makes it public and the repo's **Latest**. So Latest never lacks
+   `latest.yml`: if the Windows build fails, nothing is published. If the macOS
+   or Linux build fails, the release goes out without it (no files and no
+   manifest for that system); re-run the failed jobs to add it. Files already
+   public are never replaced: ship a new version instead.
 
 The asset names without a version (`Guildie-Setup.exe`,
 `Guildie-mac-universal.dmg`, `Guildie-linux-x86_64.AppImage`) are what the
-site links (`releases/latest/download/<name>`): don't rename them.
+site's download page looks for in the newest releases (`pickDownloads` in
+`apps/web/src/lib/platform.ts`): don't rename them. It only links files that
+exist, so a system without a build says so.
 
 electron-updater and the macOS updater read only the repo's _Latest_ release
 (`releases/latest`), so any other release in this repo (an addon zip, say)
@@ -189,14 +196,33 @@ signed with a Developer ID. Until Guildie is signed, it updates itself
    (`releases/latest/download/latest-mac.yml`) and compares versions.
 2. A newer one: it downloads `Guildie-mac-universal.zip` into
    `<userData>/update`, checks its sha512 against the yml, unzips it with
-   `ditto`, and checks the app inside (bundle id `club.guildie.desktop`, the
-   version the yml said, the addon in it).
+   `ditto`, and checks the app inside: bundle id `club.guildie.desktop`, the
+   version the yml said, the addon in it, that this macOS can run it
+   (`LSMinimumSystemVersion`), and `codesign --verify`. A download that stalls
+   for a minute or can't be written fails, and the next check tries again.
 3. When Guildie quits (Quit, Cmd+Q, logout) or on **Restart to update**, a
-   detached `/bin/sh` script waits for the app to exit, moves the new
-   Guildie.app next to the old one, swaps them (two renames on the same
-   volume; the old one goes back if the new one won't go in), deletes the
-   old one, clears `com.apple.quarantine`, and on a restart opens it again
-   (`open -n`). Plain quit doesn't reopen. Its lines go to `guildie.log`.
+   detached `/bin/sh` script (`src/mac-swap.ts`) waits until nothing runs from
+   Guildie.app, moves the new one next to it, clears `com.apple.quarantine`,
+   checks the signature again, and swaps them (two renames on the same volume;
+   the old one goes back if the new one won't go in). On a restart it opens it
+   again (`open -n`); a plain quit doesn't. Its lines go to `guildie.log`.
+4. The old app stays as `.Guildie-previous.app` until the new one's first good
+   start (up for 10 seconds, or quit normally). After a restart to update, the
+   script watches: a new app that's gone for 15 seconds before that is swapped
+   back. After a plain quit, the new version counts its own starts and goes
+   back at the third if the first two never got there. A version that was
+   rolled back isn't downloaded again; the next one is. (A new version that
+   can't even begin to run after a plain quit can't roll itself back: the
+   checks in step 2 are what guard against that. The old app is still there,
+   hidden, next to Guildie.app.)
+5. Guildie opened while the swap runs quits at once and opens again when it's
+   done (`<userData>/update-state`).
+
+**Who the update comes from.** The sha512 is in the same release as the zip,
+so for ad-hoc signed builds it only catches a broken download: whoever can
+publish a release here can update players' apps, as on Windows and Linux. Once
+the running app is signed with a Developer ID, it only takes updates signed by
+the same team (checked after the download and again before the swap).
 
 It needs a folder it can write to: `/Applications` is fine for an admin
 account; a standard account's copy in `/Applications` that it can't replace
@@ -205,7 +231,7 @@ logs "Updates: off" (move it to `~/Applications`, or update by hand).
 Because each build is ad-hoc signed, macOS sees every update as a different
 app for privacy permissions: the Keychain may ask again to let Guildie use
 its safe-storage item (choose **Always Allow**), and permissions granted in
-System Settings (Screen Recording, for live pixels later) may need turning
+System Settings (Screen Recording, for live sync) may need turning
 off and on again after an update. A Developer ID signature fixes both.
 
 Trying an update without a release: build the app twice (the second with a
@@ -238,6 +264,9 @@ runtime off, not notarized. The secrets are `MAC_`-prefixed because
 electron-builder would also try to sign the Windows build with a plain
 `CSC_LINK`. Locally, `CSC_NAME="Your Name (TEAMID)"` signs with a certificate
 in your keychain.
+
+Changing to another team's certificate later would strand signed installs
+(they only take their own team's updates); players would download it again.
 
 Once signed builds are out, the macOS updater can go back to electron-updater
 (Squirrel.Mac): the first signed release still has to be installed by the
@@ -292,7 +321,8 @@ the same, or `--no-sandbox`.
 | `src/tray.ts`          | The tray / menu bar menu                                                                      |
 | `src/addon.ts`         | Installs and updates the addon in WoW: Forever from the shipped copy                          |
 | `src/updater.ts`       | App updates: electron-updater on Windows and Linux, `mac-updater.ts` on macOS                 |
-| `src/mac-updater.ts`   | The unsigned macOS app's own updater (above)                                                  |
+| `src/mac-updater.ts`   | The unsigned macOS app's own updater: check, download, verify (above)                         |
+| `src/mac-swap.ts`      | Its other half: replacing Guildie.app, the first good start, rolling back                     |
 | `src/smoke.ts`         | `--smoke-test`                                                                                |
 | `scripts/build.mjs`    | esbuild bundles main + preload into `dist/`, copies `assets/`                                 |
 | `scripts/package.mjs`  | Runs electron-builder; picks ad-hoc or Developer ID signing on macOS                          |
@@ -336,8 +366,29 @@ window.guildieDesktop = {
 		addonVersion?: string; // the Guildie addon installed in that WoW folder
 	}>,
 	onStatus(callback: (status) => void): () => void, // returns unsubscribe
+	// Optional (apps newer than 0.3.50; check it exists): opens `<site>/claim/refresh` in
+	// the player's browser, which re-reads their Battle.net character list.
+	refreshCharacters?(): Promise<void>,
+	// Optional (apps newer than 0.3.50): UI backups (src/backups.ts). The status gains
+	// `backups: { enabled, busy?, lastAt?, lastResult?, error?, undoAvailable }`.
+	backups?: {
+		setEnabled(enabled: boolean): Promise<void>, // back up after WoW closes (off by default)
+		backupNow(): Promise<void>,
+		restore(id: string, character?: string): Promise<void>, // a backup id from convex/backups.ts mine; "<realm>/<name>" for one character; rejects while WoW is open
+		undo(): Promise<void>, // puts back what the last restore replaced
+	},
 };
 ```
+
+UI backups: after WoW closes (and a couple of minutes after the app starts),
+if the player turned them on, the app backs up each `_forever_/WTF/Account/<account>`
+folder: SavedVariables (with collected data left out), per-character layout,
+chat, bindings, macros and enabled addons (`packages/sync/src/backup.ts`).
+It skips the upload when nothing changed. Files go to and from the private R2
+bucket `guildie-backups` through signed URLs from `/api/helper/backup/*`
+(`apps/web/convex/backups.ts`). A restore copies what it replaces to
+`%APPDATA%\guildie\desktop\backup-undo` first. Nothing about a backup's
+contents or paths goes to the page.
 
 Calls from a different Guildie site than the one the app is set to (say a
 preview opened from guildie.club) get `{ connected: false }`, and `setToken`
@@ -392,7 +443,7 @@ Each OS can only be tried on that OS; say in the PR what was tried where.
 
 ## Experimental notifications while you play
 
-Off until turned on in Settings → App, each saved in `settings.json`
+Off until turned on in Settings → Experimental, each saved in `settings.json`
 (`notify`), on this computer:
 
 - **Items mailed for your requests** (`itemsMailed`): the app asks
@@ -429,12 +480,12 @@ one on or off (`option`: `"itemsMailed"` or `"reloadReminders"`); status adds
 ## Experimental live pixel sync
 
 The current integration is documented in [live sync](../../docs/live-sync.md).
-Windows builds bundle a capture helper; the app's Settings → Addon provides
+Every build bundles a capture helper; the app's Settings → Experimental provides
 an opt-in switch. The addon has its own persistent settings under WoW's addon menu.
 The additive optional bridge method `setLivePixels(boolean)` controls capture;
 status adds `livePixelsAvailable`, `livePixelsEnabled` and `livePixels`. Every call
 uses the normal main-frame/origin gate, validates a boolean, and exposes no paths,
-screenshots or tokens. `capture:build` and Windows CI package the helper/runtime.
+screenshots or tokens. `capture:build` and the release workflow package the helper and its runtime.
 
 The following launch flag remains for manual diagnostics:
 

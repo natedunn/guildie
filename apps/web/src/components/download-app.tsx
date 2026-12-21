@@ -4,7 +4,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DOWNLOADS } from "@/lib/desktop";
+import { DOWNLOADS, RELEASES } from "@/lib/desktop";
+import type { DownloadLink } from "@/lib/release-notes";
 
 // Downloads of the Guildie app. They all live on /download (routes/download.tsx):
 // Windows (the beta) downloads straight away; macOS and Linux are alpha
@@ -32,15 +33,29 @@ export function DownloadAppButton({
 
 /**
  * The macOS or Linux alpha: a dialog with what's likely to go wrong, and the
- * download only once the visitor ticks that they understand.
+ * download only once the visitor ticks that they understand. No release has
+ * one yet: a button that says so. GitHub didn't answer (`failed`): the dialog
+ * goes to the release page instead of a file.
  */
 export function AlphaDownloadButton({
 	os,
+	link,
+	failed,
 	...props
-}: { os: "mac" | "linux" } & Omit<ComponentProps<typeof Button>, "render" | "nativeButton" | "children">) {
+}: { os: "mac" | "linux"; link: DownloadLink; failed: boolean } & Omit<
+	ComponentProps<typeof Button>,
+	"render" | "nativeButton" | "children"
+>) {
 	const [open, setOpen] = useState(false);
 	const [understood, setUnderstood] = useState(false);
 	const name = DOWNLOADS[os].name;
+	if (link === "none")
+		return (
+			<Button variant="outline" {...props} disabled>
+				Coming in the next release
+			</Button>
+		);
+	const href = link?.href ?? (failed ? RELEASES : undefined);
 	return (
 		<Dialog.Root
 			open={open}
@@ -92,14 +107,14 @@ export function AlphaDownloadButton({
 					</label>
 					<div className="mt-4 flex justify-end gap-2">
 						<Dialog.Close render={<Button variant="outline" />}>Cancel</Dialog.Close>
-						{understood ? (
+						{understood && href ? (
 							<Button
 								nativeButton={false}
-								render={<a href={DOWNLOADS[os].href} target="_blank" rel="noreferrer" />}
+								render={<a href={href} target="_blank" rel="noreferrer" />}
 								onClick={() => setOpen(false)}
 							>
 								<HugeiconsIcon icon={Download04Icon} strokeWidth={1.75} />
-								Download
+								{link ? "Download" : "See the release"}
 							</Button>
 						) : (
 							<Button disabled>

@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { api } from "@convex/_generated/api";
+import { buyPrice, factionHouse, houseCities, houseName, neutralHouse } from "@convex/shared/auctions";
 import type { Region } from "@convex/shared/wow";
 import { convexQuery } from "@convex-dev/react-query";
 import { Cancel01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
@@ -9,13 +10,16 @@ import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-ro
 import type { ReactNode } from "react";
 import { ClassText } from "@/components/class-name";
 import { ItemIcon, ItemTooltipBody, QUALITY_COLORS, wowheadItemUrl } from "@/components/item";
+import { Money } from "@/components/money";
 import { LearnerList } from "@/components/recipe-learners";
 import { RequestButton, RequestRow } from "@/components/requests";
 import { TrackButton } from "@/components/track-button";
 import { buttonVariants } from "@/components/ui/button";
 import { UpgradeWhy } from "@/components/upgrade-why";
+import { houseReady, useAuctionPrices } from "@/lib/auctions";
+import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
+import { OFF_SPEC_HINT, VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
 
 // The item panel: click any item and it slides in from the right over the
 // page you're on (`?item=<id>`, so Back closes it). What the item is, who in
@@ -107,6 +111,8 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 						<ItemTooltipBody item={{ itemId, name: item.name, quality: item.quality, tooltip: item.tooltip }} />
 					</div>
 				)}
+
+				<AuctionPrices itemId={itemId} name={item?.name} />
 
 				{data?.learn && data.guild && (
 					<Section title="Who can learn it">
@@ -267,10 +273,10 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 											<span className="num">{u.level}</span> {u.spec}
 										</span>
 										<span
-											title={VERDICT_HINTS[u.kind]}
+											title={u.offSpec ? OFF_SPEC_HINT : VERDICT_HINTS[u.kind]}
 											className={cn("pill ml-auto flex-none px-2 py-0", u.kind === "upgrade" && "text-foreground")}
 										>
-											{verdictLabel(u.kind, u.at)}
+											{verdictLabel(u.kind, u.at, u.level, u.offSpec)}
 										</span>
 									</div>
 									<p className="text-xs text-muted-foreground">
@@ -329,6 +335,65 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 				</a>
 			</div>
 		</>
+	);
+}
+
+/**
+ * What it costs at the viewer's auction houses (their faction's and
+ * Blackwater), when Guildie knows where they trade; the Auction House page
+ * has the rest.
+ */
+function AuctionPrices({ itemId, name }: { itemId: number; name?: string }) {
+	const { data: homes } = useQuery(convexQuery(api.auctions.homes, {}));
+	const home = homes?.[0];
+	const houses = home ? [factionHouse(home.ruleset, home.faction), neutralHouse(home.ruleset)] : [];
+	const { data } = useAuctionPrices(
+		home?.region ?? "us",
+		houses.map((h) => h.id),
+		[itemId],
+		!!home,
+	);
+	if (!home || !data) return null;
+	const rows = houses.map((h) => ({
+		house: h,
+		ready: houseReady(data, h.id),
+		price: data.prices.find((p) => p.houseId === h.id && p.listed),
+	}));
+	// Nothing up anywhere (and both houses copied): no section at all.
+	if (rows.every((r) => r.ready && !r.price)) return null;
+	const asOf = data.houses.find((h) => h.houseId === houses[0]?.id)?.asOf;
+	return (
+		<Section title="Auction house">
+			<ul className="space-y-1.5 text-[13px]">
+				{rows.map(({ house, ready, price }) => (
+					<li key={house.id} className="flex items-baseline justify-between gap-3">
+						<Link
+							to="/auction-house"
+							search={{ q: name, ruleset: house.ruleset, house: house.kind }}
+							className="min-w-0 truncate text-muted-foreground hover:text-foreground"
+							title={houseCities(house.kind)}
+						>
+							{houseName(house.kind)}
+						</Link>
+						{!price || price.minUnit === undefined ? (
+							<span className="text-xs text-muted-foreground">{ready ? "None up" : "Not yet"}</span>
+						) : (
+							<span className="text-right">
+								<Money copper={buyPrice({ minUnit: price.minUnit, p10Unit: price.p10Unit })} />
+								<span className="text-xs text-muted-foreground">
+									{" "}
+									· <span className="num">{(price.quantity ?? 0).toLocaleString("en-US")}</span> up
+								</span>
+							</span>
+						)}
+					</li>
+				))}
+			</ul>
+			<p className="text-xs text-muted-foreground">
+				{home.ruleset}
+				{asOf ? `, as of ${ago(asOf)}` : ""}. From Forever AH, using Blizzard's Battle.net API.
+			</p>
+		</Section>
 	);
 }
 

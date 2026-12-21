@@ -639,3 +639,139 @@ function ns.readAddons()
     table.sort(list, function(a, b) return (a.name or "") < (b.name or "") end)
     return list
 end
+
+-- Keybinds: every key bound to something, and for action bar buttons what
+-- the button holds (spell, item, macro), for the player's own Keybinds tab
+-- on Guildie. Read only; nothing here changes a binding.
+
+local MAX_KEYBINDS = 400
+
+--- Blizzard's bar bindings: the button frames and their first action slot
+--- (the frame's own `action` wins: it follows stance and form pages).
+local BAR_BUTTONS = {
+    ACTIONBUTTON = { frame = "ActionButton", first = 1 },
+    MULTIACTIONBAR1BUTTON = { frame = "MultiBarBottomLeftButton", first = 61 },
+    MULTIACTIONBAR2BUTTON = { frame = "MultiBarBottomRightButton", first = 49 },
+    MULTIACTIONBAR3BUTTON = { frame = "MultiBarRightButton", first = 25 },
+    MULTIACTIONBAR4BUTTON = { frame = "MultiBarLeftButton", first = 37 },
+    MULTIACTIONBAR5BUTTON = { frame = "MultiBar5Button", first = 145 },
+    MULTIACTIONBAR6BUTTON = { frame = "MultiBar6Button", first = 157 },
+    MULTIACTIONBAR7BUTTON = { frame = "MultiBar7Button", first = 169 },
+}
+
+--- An icon as the site can show it: a file ID ("136243") or the texture's
+--- file name ("spell_fire_fireball"), or nil.
+local function iconToken(icon)
+    if type(icon) == "number" then return tostring(math.floor(icon)) end
+    if type(icon) == "string" then
+        local file = icon:match("([^\\/]+)$")
+        return file and file:gsub("%.%a+$", ""):lower():sub(1, 80) or nil
+    end
+end
+
+local function spellName(id)
+    if type(id) ~= "number" then return nil end
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+
+--- The action slot a button frame shows, or nil.
+local function frameSlot(frame)
+    if type(frame) ~= "table" then return nil end
+    local slot = frame.action
+    if type(slot) ~= "number" and frame._state_type == "action" then slot = frame._state_action end
+    if type(slot) ~= "number" and frame.GetAttribute then
+        local ok, attr = pcall(frame.GetAttribute, frame, "action")
+        slot = ok and tonumber(attr) or nil
+    end
+    return type(slot) == "number" and slot > 0 and slot or nil
+end
+
+--- What an action slot holds: { type, id, name, icon }, or nil when empty.
+local function actionAt(slot)
+    if not slot or not GetActionInfo then return nil end
+    if HasAction and not HasAction(slot) then return nil end
+    local kind, id = GetActionInfo(slot)
+    if type(kind) ~= "string" then return nil end
+    local action = {
+        type = plainText(kind, 24),
+        id = type(id) == "number" and id or nil,
+        icon = iconToken(GetActionTexture and GetActionTexture(slot)),
+    }
+    if kind == "spell" then
+        action.name = spellName(id)
+    elseif kind == "item" then
+        action.name = GetItemInfo and (GetItemInfo(id)) or nil
+    elseif kind == "macro" then
+        action.name = (GetActionText and GetActionText(slot)) or (GetMacroInfo and (GetMacroInfo(id))) or nil
+        action.id = nil
+    else
+        action.name = GetActionText and GetActionText(slot) or nil
+    end
+    action.name = plainText(action.name, 100)
+    return action
+end
+
+--- What a bound command does when it's a button: an action bar slot, a
+--- stance or form, or a pet action. nil for everything else.
+local function commandAction(command)
+    local prefix, n = command:match("^(.-BUTTON)(%d+)$")
+    n = tonumber(n)
+    local bar = prefix and BAR_BUTTONS[prefix]
+    if bar and n then
+        local slot = frameSlot(_G[bar.frame .. n]) or (bar.first + n - 1)
+        return actionAt(slot)
+    end
+    if prefix == "SHAPESHIFTBUTTON" and n and GetShapeshiftFormInfo then
+        local icon, _, _, spellID = GetShapeshiftFormInfo(n)
+        if not icon and not spellID then return nil end
+        return { type = "stance", id = spellID, name = plainText(spellName(spellID), 100), icon = iconToken(icon) }
+    end
+    if prefix == "BONUSACTIONBUTTON" and n and GetPetActionInfo then
+        -- Modern clients: name, texture, isToken; classic: name, subtext, texture, isToken.
+        local name, a, b, c = GetPetActionInfo(n)
+        if not name then return nil end
+        local texture, isToken = a, b
+        if type(b) ~= "boolean" then texture, isToken = b, c end
+        if isToken and type(_G[name]) == "string" then name = _G[name] end
+        return { type = "pet", name = plainText(name, 100), icon = iconToken(isToken and _G[texture] or texture) }
+    end
+    -- An action bar addon's buttons ("CLICK BT4Button1:LeftButton").
+    local button = command:match("^CLICK ([^:]+)")
+    if button then return actionAt(frameSlot(_G[button])) end
+    -- Bound straight to a spell, item or macro (SetBindingSpell and friends).
+    local kind, what = command:match("^(%u+) (.+)$")
+    if kind == "SPELL" or kind == "ITEM" or kind == "MACRO" then
+        return { type = kind:lower(), name = plainText(what, 100) }
+    end
+end
+
+--- Every key bound to something: { set = 1 (account) or 2 (character),
+--- list = { { key, command, label, category, action }, ... } }, or nil when
+--- the client can't list them.
+function ns.readKeybinds()
+    if not GetNumBindings or not GetBinding then return nil end
+    local list = {}
+    for i = 1, GetNumBindings() do
+        local command, category, key1, key2 = GetBinding(i)
+        if type(command) == "string" and command ~= "" and (key1 or key2) then
+            local label = _G["BINDING_NAME_" .. command]
+            local ok, action = pcall(commandAction, command)
+            for _, key in ipairs({ key1, key2 }) do
+                if type(key) == "string" and key ~= "" then
+                    table.insert(list, {
+                        key = plainText(key, 40),
+                        command = plainText(command, 80),
+                        label = plainText(type(label) == "string" and label or nil, 100),
+                        category = plainText(type(category) == "string" and (_G[category] or category) or nil, 60),
+                        action = ok and action or nil,
+                    })
+                    if #list >= MAX_KEYBINDS then break end
+                end
+            end
+        end
+        if #list >= MAX_KEYBINDS then break end
+    end
+    local set = GetCurrentBindingSet and GetCurrentBindingSet() or nil
+    return { set = (set == 1 or set == 2) and set or nil, list = list }
+end

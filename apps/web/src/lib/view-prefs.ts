@@ -21,7 +21,8 @@ import { useEffect, useMemo, useRef } from "react";
 // Search text and selections (`q`, `item`, a character) stay URL-only.
 
 type Pages = NonNullable<FunctionReturnType<typeof api.viewPrefs.mine>>;
-export type PrefPage = keyof Pages;
+/** Pages with settings; rosterViews is the saved roster views, not a page. */
+export type PrefPage = Exclude<keyof Pages, "rosterViews">;
 
 /** The root loader awaits this, so it's in the cache on every page. */
 export const viewPrefsQuery = convexQuery(api.viewPrefs.mine, {});

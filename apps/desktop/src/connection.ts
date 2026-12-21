@@ -17,8 +17,10 @@ import {
 	SyncEngine,
 	savedLivePixelsEnabled,
 	savedVariablesAt,
+	toLocation,
 } from "@guildie/sync";
 import { app, net } from "electron";
+import { type BackupStatus, Backups } from "./backups.ts";
 import { type CaptureConfig, LivePixels, type PixelStatus } from "./live-pixels.ts";
 import { forgetToken, loadToken, NOTIFY_OPTIONS, type NotifyOption, saveToken, settings } from "./settings.ts";
 import type { UpdateState } from "./updater.ts";
@@ -31,6 +33,8 @@ export type Status = {
 	 * `reloadRemindersAvailable` false where the app can't tell WoW is open.
 	 */
 	notify: Record<NotifyOption, boolean> & { reloadRemindersAvailable: boolean };
+	/** UI backups (backups.ts). */
+	backups: BackupStatus;
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
 	livePixels?: PixelStatus;
@@ -59,6 +63,17 @@ export type Status = {
 	update?: UpdateState;
 };
 
+/**
+ * Every call to the site says which app version made it (X-Guildie-App): the
+ * site keeps it per device (helperTokens.appVersion) to tell players when an
+ * update is waiting for a restart.
+ */
+const appFetch = (url: string, init: RequestInit) =>
+	net.fetch(url, {
+		...init,
+		headers: { ...(init.headers as Record<string, string> | undefined), "X-Guildie-App": app.getVersion() },
+	});
+
 const TICK_MS = 2_000;
 const RETRY_MS = 60_000;
 /** How often to ask for notifications while connected. */
@@ -71,6 +86,12 @@ const NOTIFY_MS = 60_000;
  */
 const WOW_CLOSED_CHECK_MS = 5_000;
 const WOW_OPEN_CHECK_MS = 30_000;
+/**
+ * How often to send where the player is for the guild map (live sync only).
+ * Only a position read in the last LOCATION_FRESH_MS counts: WoW in front.
+ */
+const LOCATION_MS = 2 * 60_000;
+const LOCATION_FRESH_MS = 30_000;
 
 export class Connection {
 	/** The site's origin, which the token is kept under. */
@@ -95,9 +116,14 @@ export class Connection {
 	private readonly reloadReminder = new ReloadReminder((text) => {
 		if (settings.notifyOn("reloadReminders")) this.onReloadReminder(text);
 	});
+	readonly backups: Backups;
 	private readonly pixels: LivePixels | undefined;
 	private pixelStatus: PixelStatus | undefined;
+	/** Capture failed and hasn't said anything since: it's restarted right away, so its status alone hides it. */
+	private pixelsFailed = false;
 	private pixelsEnabled = false;
+	private liveRecord: { at: number; data: Record<string, unknown> } | undefined;
+	private lastLocation = 0;
 	private readonly automaticPixels: boolean;
 	private readonly listeners = new Set<(status: Status) => void>();
 	/** Notices for the user (shown as notifications by main; clicking opens `url` if given). */
@@ -117,7 +143,7 @@ export class Connection {
 		const saved = loadToken(origin);
 		// Electron's network stack: the system's proxy and certificates, and
 		// *.localhost's self-signed certificate (see main.ts).
-		this.api = new Api(origin, saved?.token, (url, init) => net.fetch(url, init));
+		this.api = new Api(origin, saved?.token, appFetch);
 		this.sync = new SyncEngine(
 			this.api,
 			settings.wow,
@@ -137,11 +163,19 @@ export class Connection {
 				onUnmatched: (names) =>
 					this.onNotice(
 						"Guildie",
-						`Not on your Guildie characters yet: ${names.join(", ")}. Click to manage them.`,
+						`Not on your Guildie characters yet: ${names.join(", ")}. Click to refresh your characters.`,
 						`${this.origin}/settings#unclaimed`,
 					),
 			},
 			join(app.getPath("userData"), "sync-outbox"),
+		);
+		this.backups = new Backups(
+			this.api,
+			log,
+			join(app.getPath("userData"), "backup-undo"),
+			() => this.sync.wowFolder,
+			async () => (canTellWowRunning ? await wowRunning(log) : undefined),
+			() => this.emit(),
 		);
 		if (pixelConfig)
 			this.pixels = new LivePixels(
@@ -151,8 +185,13 @@ export class Connection {
 				},
 				(state) => {
 					this.pixelStatus = state;
+					if (state === "failed") this.pixelsFailed = true;
+					else if (state !== "waiting" && state !== "stopped") this.pixelsFailed = false;
 					log(`Live pixels: ${state}`);
 					this.emit();
+				},
+				(data) => {
+					this.liveRecord = { at: Date.now(), data };
 				},
 			);
 	}
@@ -165,6 +204,7 @@ export class Connection {
 				reloadReminders: canTellWowRunning && settings.notifyOn("reloadReminders"),
 				reloadRemindersAvailable: canTellWowRunning,
 			},
+			backups: this.backups.status,
 			livePixelsEnabled: this.pixelsEnabled,
 			livePixelsAvailable: !!this.pixels,
 			livePixels: this.pixelStatus,
@@ -218,6 +258,7 @@ export class Connection {
 
 	stop() {
 		clearInterval(this.timer);
+		this.backups.stop();
 		this.pixels?.stop();
 		this.sync.reset(false);
 	}
@@ -226,6 +267,7 @@ export class Connection {
 		if (typeof enabled !== "boolean") throw new Error("Expected a boolean");
 		if (enabled && !this.pixels) throw new Error("Live capture is unavailable in this build");
 		this.pixelsEnabled = enabled;
+		this.pixelsFailed = false;
 		settings.setLivePixels(this.origin, enabled);
 		this.sync.clearPixelSnapshot();
 		this.pixels?.stop();
@@ -260,7 +302,10 @@ export class Connection {
 		void wowRunning(this.log)
 			.then(async (running) => {
 				const opened = running && !this.wowOpen;
+				const closed = !running && this.wowOpen;
 				this.wowOpen = running;
+				// The game saved its settings on the way out: back them up (if that's on).
+				if (closed) this.backups.soon(15_000);
 				if (opened) {
 					this.log("WoW opened: downloading guild data");
 					await this.sync.refreshGuildData();
@@ -297,6 +342,7 @@ export class Connection {
 				this.lastNotifications = Date.now();
 				void this.checkNotifications();
 			}
+			this.sendLocation();
 			return this.sync.tick();
 		}
 		// Offline at start (or since): try the saved token again every minute.
@@ -306,11 +352,27 @@ export class Connection {
 		}
 	}
 
+	/** Where the player is, for the guild map: every LOCATION_MS while live sync reads the game. */
+	private sendLocation() {
+		const live = this.liveRecord;
+		if (!live || Date.now() - live.at > LOCATION_FRESH_MS || Date.now() - this.lastLocation < LOCATION_MS) return;
+		const location = toLocation(live.data);
+		if (!location) return;
+		this.lastLocation = Date.now();
+		this.api.location(location).catch((e: Error) => this.log(`Couldn't send location: ${e.message}`));
+	}
+
 	/** The site's notifications for this account, shown once each (notifications.ts on the site). */
 	private async checkNotifications() {
 		try {
 			const optIn = settings.notifyOn("itemsMailed") ? ["itemsMailed"] : [];
-			for (const n of (await this.api.notifications(optIn)) ?? [])
+			const live =
+				!this.pixels || !this.pixelsEnabled
+					? "off"
+					: this.pixelsFailed && this.pixelStatus !== "stopped"
+						? "failed"
+						: (this.pixelStatus ?? "waiting");
+			for (const n of (await this.api.notifications(optIn, live)) ?? [])
 				this.onSiteNotification(n.text, this.origin + n.link);
 		} catch (e) {
 			this.log(`Couldn't check notifications: ${(e as Error).message}`);
@@ -329,6 +391,8 @@ export class Connection {
 		this.updatePixelCapture();
 		if (this.api.token) this.keepToken(this.api.token);
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		// Catch up on changes made while the app wasn't running (skipped if WoW is open).
+		this.backups.soon(2 * 60_000);
 		if (!me.characters.length)
 			this.onNotice("Guildie", "No claimed characters yet. Claim them on your Guildie account page.");
 		this.emit();
@@ -354,7 +418,7 @@ export class Connection {
 		if (account !== undefined && (typeof account !== "string" || account.length > 100))
 			throw new Error("Invalid account name.");
 		if (token === this.api.token && this.account) return;
-		const me = await new Api(this.origin, token, (url, init) => net.fetch(url, init)).me();
+		const me = await new Api(this.origin, token, appFetch).me();
 		if (!me) throw new Error("Guildie didn't accept that token.");
 		this.sync.reset();
 		this.api.token = token;
@@ -364,6 +428,7 @@ export class Connection {
 		this.pixels?.stop();
 		this.updatePixelCapture();
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		this.backups.soon(2 * 60_000);
 		this.emit();
 	}
 

@@ -7,9 +7,11 @@ import {
 	AnvilIcon,
 	Cancel01Icon,
 	Castle01Icon,
+	Coins01Icon,
 	DashboardSquare01Icon,
 	InboxIcon,
 	Login03Icon,
+	MapPinIcon,
 	Menu01Icon,
 	MoneyBag01Icon,
 	Notification01Icon,
@@ -28,7 +30,6 @@ import { CharacterAvatar } from "@/components/character-avatar";
 import { ClassText } from "@/components/class-name";
 import { GuildieMark } from "@/components/mark";
 import { OMNI_SEARCH_EVENT, SearchButton, SearchIconButton } from "@/components/omni-search";
-import { SyncButton } from "@/components/sync-button";
 import { UpdateReady } from "@/components/update-ready";
 import { UpdatedNotice } from "@/components/whats-new";
 import { useCurrentGuild } from "@/lib/breadcrumbs";
@@ -83,8 +84,6 @@ function SidebarNav() {
 	// Dungeons (who's on which dungeon quest) is for the guild's members.
 	const isMember = (g: { region: string; slug: string }) =>
 		!!viewer?.guilds.some((m) => m.region === g.region && m.slug === g.slug);
-	// The sync row's guild: the one you're looking at, else your first.
-	const syncGuild = viewer ? (current ?? viewer.guilds[0]) : undefined;
 	// Low characters stay out unless pinned (Settings → Account).
 	const characters = [...(viewer?.characters ?? [])]
 		.filter((c) => c.inSidebar)
@@ -120,6 +119,12 @@ function SidebarNav() {
 												<HugeiconsIcon icon={Activity01Icon} size={15} strokeWidth={1.75} />
 												<span className="flex-1">Feed</span>
 												<FeedToday region={g.region} slug={g.slug} />
+											</NavLink>
+										)}
+										{isMember(g) && (
+											<NavLink to="/g/$region/$slug/map" params={{ region: g.region, slug: g.slug }} className="pl-3">
+												<HugeiconsIcon icon={MapPinIcon} size={15} strokeWidth={1.75} />
+												Map
 											</NavLink>
 										)}
 										<NavLink
@@ -189,6 +194,10 @@ function SidebarNav() {
 							<HugeiconsIcon icon={ScrollTextIcon} size={15} strokeWidth={1.75} />
 							Quests
 						</NavLink>
+						<NavLink to="/auction-house">
+							<HugeiconsIcon icon={Coins01Icon} size={15} strokeWidth={1.75} />
+							Auction house
+						</NavLink>
 						{maintainer && (
 							<NavLink to="/admin">
 								<HugeiconsIcon icon={DashboardSquare01Icon} size={15} strokeWidth={1.75} />
@@ -250,10 +259,6 @@ function SidebarNav() {
 				<UpdateReady />
 				<AddonNotice />
 				<UpdatedNotice />
-				{/* Keyed by guild: a failed click's message belongs to the guild it was for. */}
-				{syncGuild && (
-					<SyncButton key={`${syncGuild.region}/${syncGuild.slug}`} region={syncGuild.region} slug={syncGuild.slug} />
-				)}
 				{viewer ? (
 					<NavLink to="/settings">
 						<HugeiconsIcon icon={Settings02Icon} size={15} strokeWidth={1.75} />

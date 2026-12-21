@@ -114,6 +114,25 @@ const items: Record<string, any> = {
 	mailAgiGloves: { invType: "HAND", cls: 4, subclass: 3, stats: { AGILITY: 6, STAMINA: 4 }, armor: 90 },
 	thinStrGloves: { invType: "HAND", cls: 4, subclass: 3, stats: { STRENGTH: 9, STAMINA: 3 }, armor: 40 },
 	agiRingPlain: { invType: "FINGER", cls: 4, subclass: 0, stats: { AGILITY: 7, STAMINA: 2 } },
+	// Shares a Unique-Equipped category with another ring.
+	donRing: {
+		invType: "FINGER",
+		cls: 4,
+		subclass: 0,
+		stats: { AGILITY: 9, STAMINA: 5 },
+		unique: true,
+		limit: "Band of Don",
+	},
+	// Shares a Unique-Equipped category with armor for other slots.
+	tierGloves: {
+		invType: "HAND",
+		cls: 4,
+		subclass: 2,
+		stats: { AGILITY: 14, STAMINA: 5 },
+		armor: 40,
+		unique: true,
+		limit: "Artisan's Tier",
+	},
 	clothAgiShoulders: { invType: "SHOULDER", cls: 4, subclass: 1, stats: { AGILITY: 6, STAMINA: 4 }, armor: 25 },
 	plainClothHelm: { invType: "HEAD", cls: 4, subclass: 1, stats: {}, armor: 30 },
 	plainLeatherHelm: { invType: "HEAD", cls: 4, subclass: 2, stats: {}, armor: 60 },
@@ -124,6 +143,34 @@ const items: Record<string, any> = {
 };
 const SEEN = 2_000_000;
 const members: Record<string, any> = {
+	Don: {
+		name: "Don",
+		classId: 11,
+		level: 30,
+		spec: "DRUID:1",
+		seen: SEEN,
+		slots: { 11: 10, 12: 5 },
+		worn: [5011, 5003],
+		limits: { "Band of Don": 11 },
+	},
+	Tier: {
+		name: "Tier",
+		classId: 11,
+		level: 30,
+		spec: "DRUID:1",
+		seen: SEEN,
+		slots: { 7: 9, 10: 4 },
+		limits: { "Artisan's Tier": 7 },
+	},
+	TierBig: {
+		name: "TierBig",
+		classId: 11,
+		level: 30,
+		spec: "DRUID:1",
+		seen: SEEN,
+		slots: { 7: 30, 10: 4 },
+		limits: { "Artisan's Tier": 7 },
+	},
 	Brisket: {
 		name: "Brisket",
 		classId: 11,
@@ -292,6 +339,11 @@ const judgeCases: [string, string, string, number?][] = [
 	["two-hander for a level 22: at 25", "greatsword", "Miller"],
 	["unique ring already worn", "agiRing", "Brisket", 5001],
 	["ring vs the weaker ring", "agiRing", "Brisket", 5002],
+	["shared Unique-Equipped category: only against the ring it has to replace", "donRing", "Don", 5010],
+	["shared Unique-Equipped category, not worn: the weaker ring", "donRing", "Brisket", 5010],
+	["other rings still go against the weaker one", "agiRingPlain", "Don", 5002],
+	["shared category in another slot: both have to go", "tierGloves", "Tier"],
+	["shared category in another slot worth more: not an upgrade", "tierGloves", "TierBig"],
 	["mail at 40: hunter at 39 is a maybe at 40", "mailChest", "Arrow"],
 	["leather on a level 45 warrior: two types below plate, too little left", "leatherChest", "Rage"],
 	["mail on a level 45 warrior, too", "mailChest", "Rage"],

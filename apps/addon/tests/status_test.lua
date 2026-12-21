@@ -99,6 +99,18 @@ test("one gear change names the item; level and skill never count down", functio
     eq(changes[1], "New gear: Broadsword of the Eagle")
 end)
 
+test("talents: a swap to the other build (dual spec) isn't a change", function()
+    local builds = {
+        { group = 1, total = 8, ranks = "200:5,300:3" },
+        { group = 2, total = 6, ranks = "500:3,600:3" },
+    }
+    local other = { { id = 500, rank = 3 }, { id = 600, rank = 3 } }
+    eq(#S.compare(me({ talentGroup = 2, talents = other }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } })), 0, "group 2 matches")
+    eq(#S.compare(me({ talents = other }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } })), 0, "no group: matched by talents")
+    local changes = S.compare(me({ talentGroup = 2, talents = { { id = 500, rank = 3 }, { id = 601, rank = 3 } } }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } }))
+    eq(changes[1], "Talents changed (respec)", "group 2 respecced")
+end)
+
 test("talents: same points, other talents is a respec; an empty read says nothing", function()
     local changes = S.compare(me({ talents = { { id = 200, rank = 4 }, { id = 301, rank = 4 } } }), entry())
     eq(changes[1], "Talents changed (respec)")
@@ -150,6 +162,11 @@ test("summary: every state says what's true and what to do", function()
     eq(sum(current, { enabled = true, hasData = true, stalled = true }).tone, "problem")
     has(sum(current, { enabled = true, editing = true }).body, "Edit Mode")
     has(sum(current, { enabled = true, hasData = false }).body, "loaded")
+    -- Synced but not on Blizzard's roster yet: waiting, whatever the comparison says; live problems still win.
+    local pendingEntry = entry(); pendingEntry.pending = true
+    local pending = S.check(me({ level = 24 }), { generatedAt = NOW * 1000, characters = { Lich = pendingEntry } }, GUID, "Lich")
+    eq(sum(pending, nil).title, "Waiting for Blizzard")
+    eq(sum(pending, { enabled = true, error = "Export stopped" }).tone, "problem")
     -- Live sync off: its health doesn't matter.
     eq(sum(current, { enabled = false, error = "x" }).tone, "ok")
 end)
@@ -254,6 +271,24 @@ test("scrolling happens only on overflow, switching pages resets offset", functi
     eq(w.scroll:GetVerticalScroll(), 0)
     local _, large = open({}, data(nil))
     eq(large.scroll.ScrollBar:IsShown(), large.body:GetHeight() > large.scroll:GetHeight())
+end)
+
+test("the scroll range counts each row's real height (check boxes are 32px)", function()
+    local _, w = open({screenHeight = 480}, data(nil))
+    w:selectPage("settings")
+    local before = w.body:GetHeight()
+    local boxes = 0
+    for _, row in ipairs(w.settingsRows) do
+        if row.height == 26 and rawget(row.el, "checked") ~= nil then
+            row.el.GetObjectType = function() return "CheckButton" end
+            row.el:SetSize(32, 32)
+            if row.el:IsShown() then boxes = boxes + 1 end
+        end
+    end
+    w:selectPage("settings")
+    eq(w.body:GetHeight(), before + boxes * 6)
+    w.scroll.scripts.OnMouseWheel(w.scroll, -100)
+    eq(w.scroll:GetVerticalScroll(), w.body:GetHeight() - w.scroll:GetHeight())
 end)
 
 test("live sync: changes since the last reload read as sent, problems as problems", function()

@@ -42,7 +42,15 @@ import { integrateLinuxDesktop, linuxTrayHost, loginItem, type StartWithSystem }
 import { settings } from "./settings.ts";
 import { runSmokeTest } from "./smoke.ts";
 import { createTray } from "./tray.ts";
-import { canSelfUpdate, selfUpdateBlocker, startUpdater, type Updater, type UpdateState } from "./updater.ts";
+import {
+	canSelfUpdate,
+	confirmMacStart,
+	guardMacStart,
+	selfUpdateBlocker,
+	startUpdater,
+	type Updater,
+	type UpdateState,
+} from "./updater.ts";
 import { createWindow } from "./window.ts";
 import { hideWindowBorder } from "./window-border.ts";
 
@@ -76,7 +84,9 @@ if (smokeTest && process.platform === "linux") app.commandLine.appendSwitch("pas
 const log = makeLogger(!app.isPackaged || smokeTest, join(app.getPath("userData"), "guildie.log"));
 
 // A second launch focuses the running app instead.
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// macOS: nor does it start while an update is being put in place (updater.ts).
+const ending = !app.requestSingleInstanceLock() || (!smokeTest && !guardMacStart(log));
+if (ending) app.exit(0);
 if (process.platform === "win32") app.setAppUserModelId("club.guildie.desktop");
 
 const mac = process.platform === "darwin";
@@ -170,6 +180,7 @@ function updateDock() {
 /** The sync status as the page sees it. */
 const publicStatus = ({
 	notify: notifyOptions,
+	backups,
 	livePixels,
 	livePixelsEnabled,
 	livePixelsAvailable,
@@ -184,6 +195,7 @@ const publicStatus = ({
 	update,
 }: Status) => ({
 	notify: notifyOptions,
+	backups,
 	livePixels,
 	livePixelsEnabled,
 	livePixelsAvailable,
@@ -208,7 +220,7 @@ const addonSource = app.isPackaged
 	: join(__dirname, "..", "..", "addon", "Guildie");
 
 app.whenReady().then(async () => {
-	if (!origin) return;
+	if (!origin || ending) return;
 	if (mac) Menu.setApplicationMenu(macMenu());
 	// Local dev sites use a self-signed certificate: accept it there only.
 	session.defaultSession.setCertificateVerifyProc((request, callback) =>
@@ -417,6 +429,29 @@ app.whenReady().then(async () => {
 		pageOnly((option: unknown, enabled: unknown) => connection.setNotify(option, enabled)),
 	);
 	ipcMain.handle("guildie:addon-info", pageOnly(addonInfo));
+	// UI backups (backups.ts): results come back through the status.
+	ipcMain.handle(
+		"guildie:backups-enabled",
+		pageOnly((enabled: unknown) => connection.backups.setEnabled(enabled)),
+	);
+	ipcMain.handle(
+		"guildie:backups-now",
+		pageOnly(async () => {
+			if (!connection.status.connected) throw new Error("Sign in to Guildie to back up.");
+			await connection.backups.backup();
+		}),
+	);
+	ipcMain.handle(
+		"guildie:backups-restore",
+		pageOnly(async (id: unknown, character: unknown) => {
+			if (!connection.status.connected) throw new Error("Sign in to Guildie to restore.");
+			await connection.backups.restore(id, character ?? undefined);
+		}),
+	);
+	ipcMain.handle(
+		"guildie:backups-undo",
+		pageOnly(() => connection.backups.undo()),
+	);
 	ipcMain.handle(
 		"guildie:addon-install",
 		pageOnly(() => {
@@ -514,6 +549,13 @@ app.whenReady().then(async () => {
 			.then(({ response }) => {
 				if (response === 1) void shell.openPath(join(app.getPath("userData"), "guildie.log"));
 			});
+	// "Refresh my characters": the Battle.net hop has to happen in the player's
+	// browser too. The claim lands on their account, so the window updates by
+	// itself. A fixed page on this site; the page passes nothing.
+	ipcMain.handle(
+		"guildie:refresh-characters",
+		pageOnly(() => void shell.openExternal(`${origin}/claim/refresh`)),
+	);
 	const { update } = createTray({
 		open: () => showWindow(),
 		manageAddon: () => showWindow(`${origin}/addon`),
@@ -571,6 +613,7 @@ app.whenReady().then(async () => {
 		connection.setExtras({ update: { state: "off" } });
 	}
 
+	confirmMacStart();
 	await connection.start();
 	if (!connection.status.wowFolder) log("No World of Warcraft folder found; choose it from the tray menu.");
 });

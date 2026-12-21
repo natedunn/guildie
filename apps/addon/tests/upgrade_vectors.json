@@ -353,6 +353,29 @@
 				"STAMINA": 2
 			}
 		},
+		"donRing": {
+			"invType": "FINGER",
+			"cls": 4,
+			"subclass": 0,
+			"stats": {
+				"AGILITY": 9,
+				"STAMINA": 5
+			},
+			"unique": true,
+			"limit": "Band of Don"
+		},
+		"tierGloves": {
+			"invType": "HAND",
+			"cls": 4,
+			"subclass": 2,
+			"stats": {
+				"AGILITY": 14,
+				"STAMINA": 5
+			},
+			"armor": 40,
+			"unique": true,
+			"limit": "Artisan's Tier"
+		},
 		"clothAgiShoulders": {
 			"invType": "SHOULDER",
 			"cls": 4,
@@ -414,6 +437,49 @@
 		}
 	},
 	"members": {
+		"Don": {
+			"name": "Don",
+			"classId": 11,
+			"level": 30,
+			"spec": "DRUID:1",
+			"seen": 2000000,
+			"slots": {
+				"11": 10,
+				"12": 5
+			},
+			"worn": [5011, 5003],
+			"limits": {
+				"Band of Don": 11
+			}
+		},
+		"Tier": {
+			"name": "Tier",
+			"classId": 11,
+			"level": 30,
+			"spec": "DRUID:1",
+			"seen": 2000000,
+			"slots": {
+				"7": 9,
+				"10": 4
+			},
+			"limits": {
+				"Artisan's Tier": 7
+			}
+		},
+		"TierBig": {
+			"name": "TierBig",
+			"classId": 11,
+			"level": 30,
+			"spec": "DRUID:1",
+			"seen": 2000000,
+			"slots": {
+				"7": 30,
+				"10": 4
+			},
+			"limits": {
+				"Artisan's Tier": 7
+			}
+		},
 		"Brisket": {
 			"name": "Brisket",
 			"classId": 11,
@@ -799,6 +865,75 @@
 				"off": null,
 				"lost": ""
 			}
+		},
+		{
+			"name": "shared Unique-Equipped category: only against the ring it has to replace",
+			"item": "donRing",
+			"member": "Don",
+			"itemId": 5010,
+			"expect": {
+				"kind": "upgrade",
+				"gain": 0.2,
+				"spec": "DRUID:1",
+				"at": null,
+				"second": false,
+				"against": [11],
+				"off": null,
+				"lost": ""
+			}
+		},
+		{
+			"name": "shared Unique-Equipped category, not worn: the weaker ring",
+			"item": "donRing",
+			"member": "Brisket",
+			"itemId": 5010,
+			"expect": {
+				"kind": "upgrade",
+				"gain": 1.4,
+				"spec": "DRUID:1",
+				"at": null,
+				"second": false,
+				"against": [12],
+				"off": null,
+				"lost": ""
+			}
+		},
+		{
+			"name": "other rings still go against the weaker one",
+			"item": "agiRingPlain",
+			"member": "Don",
+			"itemId": 5002,
+			"expect": {
+				"kind": "upgrade",
+				"gain": 0.6399999999999999,
+				"spec": "DRUID:1",
+				"at": null,
+				"second": false,
+				"against": [12],
+				"off": null,
+				"lost": ""
+			}
+		},
+		{
+			"name": "shared category in another slot: both have to go",
+			"item": "tierGloves",
+			"member": "Tier",
+			"expect": {
+				"kind": "upgrade",
+				"gain": 0.46153846153846156,
+				"spec": "DRUID:1",
+				"at": null,
+				"second": false,
+				"against": [10, 7],
+				"off": null,
+				"lost": ""
+			}
+		},
+		{
+			"name": "shared category in another slot worth more: not an upgrade",
+			"item": "tierGloves",
+			"member": "TierBig",
+			"expect": null
 		},
 		{
 			"name": "mail at 40: hunter at 39 is a maybe at 40",

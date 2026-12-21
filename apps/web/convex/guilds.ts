@@ -5,11 +5,14 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { characterAddons } from "./addons";
 import { pickProfile } from "./helper";
+import { keybindsTab } from "./keybinds";
+import { type CharacterFields, pendingFromClaim } from "./pending";
 import { preferencesOf } from "./preferences";
 import { vRegion, vVisibility } from "./schema";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
 import { statPriority } from "./shared/statPriority";
 import { guildSlug, MANUAL_SYNC_COOLDOWN_MS } from "./shared/wow";
+import { specInputs } from "./upgradeProfiles";
 import { requireUserId } from "./users";
 
 /** Manual "sync now" is allowed once per this window. */
@@ -20,12 +23,16 @@ export async function guildsOf(ctx: QueryCtx, userId: Id<"users">) {
 		.query("ownedCharacters")
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.collect();
+	const matched = await Promise.all(
+		owned.map((c) =>
+			ctx.db
+				.query("characters")
+				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
+				.collect(),
+		),
+	);
 	const ids = new Set<Id<"guilds">>();
-	for (const c of owned) {
-		const rows = await ctx.db
-			.query("characters")
-			.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
-			.collect();
+	for (const rows of matched) {
 		for (const row of rows) if (row.inRoster) ids.add(row.guildId);
 	}
 	const guilds = await Promise.all([...ids].map((id) => ctx.db.get(id)));
@@ -108,10 +115,9 @@ export const get = query({
 		);
 		const prefs = await Promise.all(claimed.map((claim) => preferencesOf(ctx, claim)));
 		// The players who claimed them: BattleTags (members only) and mains.
-		const players = new Map<Id<"users">, Doc<"users"> | null>();
-		for (const claim of claimed) {
-			if (claim && !players.has(claim.userId)) players.set(claim.userId, await ctx.db.get(claim.userId));
-		}
+		const playerIds = [...new Set(claimed.flatMap((c) => (c ? [c.userId] : [])))];
+		const playerDocs = await Promise.all(playerIds.map((id) => ctx.db.get(id)));
+		const players = new Map<Id<"users">, Doc<"users"> | null>(playerIds.map((id, i) => [id, playerDocs[i]]));
 		const battletagOf = (userId: Id<"users">) => {
 			const user = players.get(userId);
 			return isMember && user && !user.hideBattletag ? user.battletag : undefined;
@@ -120,6 +126,7 @@ export const get = query({
 			const main = claim ? players.get(claim.userId)?.mainCharacter : undefined;
 			return !!main && main.region === c.region && main.slug === c.slug;
 		};
+		const specs = profiles.map((p, i) => specInputs(p, prefs[i]));
 		return {
 			guild,
 			hidden: false as const,
@@ -143,7 +150,9 @@ export const get = query({
 					maxSkill,
 					secondary,
 				})),
-				talentTrees: profiles[i].talentTrees?.map(({ id, name, points }) => ({ id, name, points })),
+				// The main spec's build (dual spec: the player's choice, not the one in use).
+				talentTrees: specs[i].talentTrees?.map(({ id, name, points }) => ({ id, name, points })),
+				offTalentTrees: specs[i].offTalentTrees?.map(({ id, name, points }) => ({ id, name, points })),
 				talentSource: profiles[i].sources.talents,
 				// When this character's data was last current, and from where: an
 				// in-game sync by the Guildie app when any of it is newer than
@@ -155,7 +164,10 @@ export const get = query({
 				battletag: claimed[i] ? battletagOf(claimed[i].userId) : undefined,
 				/** The player marked it as their main (Account page). */
 				main: isMain(c, claimed[i]),
-				statPriority: statPriority(c.classId, profiles[i].talentTrees, prefs[i].statPriority),
+				statPriority: statPriority(c.classId, specs[i].talentTrees, specs[i].statPriority),
+				offStatPriority: specs[i].offTalentTrees
+					? statPriority(c.classId, specs[i].offTalentTrees, specs[i].offStatPriority)
+					: undefined,
 				// The armor and weapon types the player chose, if any (the roster's Gear view).
 				gearPreference: prefs[i].gearPreference,
 			})),
@@ -163,39 +175,79 @@ export const get = query({
 	},
 });
 
+/** The viewer's own claim on this character, not on Blizzard's roster yet (pendingFromClaim); else null. */
+export async function pendingCharacter(ctx: QueryCtx, region: Doc<"guilds">["region"], slug: string) {
+	const userId = await getAuthUserId(ctx);
+	if (!userId) return null;
+	const claim = (
+		await ctx.db
+			.query("ownedCharacters")
+			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
+			.collect()
+	).find((c) => c.userId === userId);
+	return claim ? await pendingFromClaim(ctx, claim) : null;
+}
+
 export const character = query({
 	args: { region: vRegion, slug: v.string() },
 	handler: async (ctx, { region, slug }) => {
-		const character = await ctx.db
+		const row = await ctx.db
 			.query("characters")
 			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
 			.first();
-		if (!character) return null;
-		const guild = await ctx.db.get(character.guildId);
-		if (!guild) return null;
-		const viewer = await access(ctx, guild);
-		// Hidden by its player: no page, for them too.
-		if (!viewer.canView || character.hidden) return null;
-		const profile = await pickProfile(ctx, character);
-		// The player who claimed it may have chosen its stat priority; only they can change it.
-		const claims = await ctx.db
-			.query("ownedCharacters")
-			.withIndex("by_slug", (q) => q.eq("flavor", character.flavor).eq("region", character.region).eq("slug", slug))
-			.collect();
-		const userId = await getAuthUserId(ctx);
+		let character: CharacterFields;
+		let guild: Doc<"guilds"> | null;
+		let isMember = false;
+		/** Not on Blizzard's guild roster yet: the guild the game says it's in (if any), and its rank there. */
+		let pending: { guildName?: string; rankName?: string } | null = null;
+		if (row) {
+			guild = await ctx.db.get(row.guildId);
+			if (!guild) return null;
+			const viewer = await access(ctx, guild);
+			// Hidden by its player: no page, for them too.
+			if (!viewer.canView || row.hidden) return null;
+			isMember = viewer.isMember;
+			const { _id, _creationTime, guildId, ...fields } = row;
+			character = fields;
+		} else {
+			const found = await pendingCharacter(ctx, region, slug);
+			if (!found) return null;
+			character = found.character;
+			// Linked only if the viewer could open it anyway.
+			guild = found.guild && (await access(ctx, found.guild)).canView ? found.guild : null;
+			pending = { guildName: found.guildName, rankName: found.rankName };
+		}
+		const [profile, claims, userId, layouts] = await Promise.all([
+			pickProfile(ctx, character),
+			// The player who claimed it may have chosen its stat priority; only they can change it.
+			ctx.db
+				.query("ownedCharacters")
+				.withIndex("by_slug", (q) => q.eq("flavor", character.flavor).eq("region", character.region).eq("slug", slug))
+				.collect(),
+			getAuthUserId(ctx),
+			// All of the class's trees, so empty ones show too, in the game's order.
+			ctx.db
+				.query("talentLayouts")
+				.withIndex("by_classId", (q) => q.eq("classId", character.classId))
+				.collect(),
+		]);
 		const mine = userId ? claims.find((c) => c.userId === userId) : undefined;
-		const prefs = await preferencesOf(ctx, mine ?? claims[0]);
-		const equipment = await Promise.all(
-			(profile.equipment ?? []).map(async (item) => {
-				const known = await itemRow(ctx, item.itemId);
-				return { ...item, icon: known?.icon };
+		const ownerClaim = mine ?? claims[0];
+		const [prefs, equipment, addons, keybinds] = await Promise.all([
+			preferencesOf(ctx, ownerClaim),
+			Promise.all(
+				(profile.equipment ?? []).map(async (item) => {
+					const known = await itemRow(ctx, item.itemId);
+					return { ...item, icon: known?.icon };
+				}),
+			),
+			characterAddons(ctx, ownerClaim?.userId, {
+				isOwner: mine !== undefined,
+				isMember,
 			}),
-		);
-		// All of the class's trees, so empty ones show too, in the game's order.
-		const layouts = await ctx.db
-			.query("talentLayouts")
-			.withIndex("by_classId", (q) => q.eq("classId", character.classId))
-			.collect();
+			keybindsTab(ctx, ownerClaim, mine !== undefined),
+		]);
+		const specs = specInputs(profile, prefs);
 		return {
 			character: {
 				...character,
@@ -204,12 +256,25 @@ export const character = query({
 				equipment,
 				professions: profile.professions,
 				talentTrees: profile.talentTrees,
+				talentGroups: profile.talentGroups,
 			},
 			/** Where each part came from: the game (the Guildie addon) or Blizzard. */
 			sources: profile.sources,
 			talentSource: profile.sources.talents,
 			synced: profile.synced,
-			statPriority: statPriority(character.classId, profile.talentTrees, prefs.statPriority),
+			statPriority: statPriority(character.classId, specs.talentTrees, specs.statPriority),
+			/**
+			 * Dual spec: the main and off builds' talent groups (the player's
+			 * choice, else group 1), and the off spec's stat priority. No off:
+			 * one build.
+			 */
+			specs: {
+				main: specs.main?.group,
+				off: specs.off?.group,
+				offStatPriority: specs.offTalentTrees
+					? statPriority(character.classId, specs.offTalentTrees, specs.offStatPriority)
+					: undefined,
+			},
 			/** Preferred armor and weapon types for gear suggestions (shared/upgrades.ts gearPrefs), if chosen. */
 			gearPreference: prefs.gearPreference,
 			/** The viewer claimed this character: they can choose its stat priority. */
@@ -218,10 +283,12 @@ export const character = query({
 			 * Its player's addons (account-wide), if they share them with this
 			 * viewer; for the player, always (with their choice). Null: no Addons tab.
 			 */
-			addons: await characterAddons(ctx, mine?.userId ?? claims[0]?.userId, {
-				isOwner: mine !== undefined,
-				isMember: viewer.isMember,
-			}),
+			addons,
+			/**
+			 * Whether the viewer gets a Keybinds tab (its player always; anyone
+			 * else if they're public), and whose they are. Null: no tab.
+			 */
+			keybinds,
 			talentLayouts: layouts
 				.map(({ specId, name, nodes }) => ({
 					specId,
@@ -230,7 +297,9 @@ export const character = query({
 					order: nodes.map((n) => TALENT_TREE_BY_ID.get(n.talentId)?.treeIndex).find((i) => i !== undefined) ?? specId,
 				}))
 				.sort((a, b) => a.order - b.order),
-			guild: { name: guild.name, slug: guild.slug, region: guild.region },
+			/** Null only while pending, when the game's guild isn't one Guildie has (or the viewer can't see). */
+			guild: guild && { name: guild.name, slug: guild.slug, region: guild.region },
+			pending,
 		};
 	},
 });
@@ -288,7 +357,9 @@ export const requestSync = mutation({
 	handler: async (ctx, { guildId }) => {
 		await requireUserId(ctx);
 		const guild = await ctx.db.get(guildId);
-		if (!guild) throw new ConvexError("No such guild");
+		if (!guild || !(await access(ctx, guild)).isMember) {
+			throw new ConvexError("Only guild members can refresh guild data");
+		}
 		const now = Date.now();
 		if (guild.rosterSyncedAt && now - guild.rosterSyncedAt < MANUAL_SYNC_COOLDOWN_MS) {
 			throw new ConvexError("Synced a few minutes ago. Try again later.");
@@ -305,7 +376,7 @@ export const requestSync = mutation({
 	},
 });
 
-/** The sidebar's sync row: when a guild last synced, a sync in flight, the last error. */
+/** When a guild last synced, a sync in flight, and the last error. */
 export const syncStatus = query({
 	args: { region: vRegion, slug: v.string() },
 	handler: async (ctx, { region, slug }) => {

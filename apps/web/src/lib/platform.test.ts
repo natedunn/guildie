@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseDesktopUserAgent, visitorOS } from "./platform.ts";
+import { parseDesktopUserAgent, pickDownloads, visitorOS } from "./platform.ts";
 
 const CHROME =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Safari/537.36";
@@ -77,4 +77,39 @@ test("visitor OS", () => {
 		"other",
 	);
 	assert.equal(visitorOS({ userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)", platform: "Linux x86_64" }), "other");
+});
+
+test("downloads: the newest file there is for each system", () => {
+	const url = (name: string) => `https://github.test/${name}`;
+	const release = (tag_name: string, names: string[], over = {}) => ({
+		tag_name,
+		draft: false,
+		prerelease: false,
+		assets: names.map((name) => ({ name, browser_download_url: url(name) })),
+		...over,
+	});
+	// Releases from before macOS and Linux: Windows' versioned installer, nothing else.
+	const old = release("desktop-v0.4.7", ["Guildie-Setup-0.4.7.exe.blockmap", "Guildie-Setup-0.4.7.exe", "latest.yml"]);
+	assert.deepEqual(pickDownloads([old]), { win: url("Guildie-Setup-0.4.7.exe") });
+
+	const all = release("desktop-v0.5.0", [
+		"Guildie-Setup-0.5.0.exe",
+		"Guildie-Setup.exe",
+		"Guildie-mac-universal.dmg",
+		"Guildie-linux-x86_64.AppImage",
+	]);
+	assert.deepEqual(pickDownloads([all, old]), {
+		win: url("Guildie-Setup.exe"),
+		mac: url("Guildie-mac-universal.dmg"),
+		linux: url("Guildie-linux-x86_64.AppImage"),
+	});
+
+	// The newest one's Mac build failed: the one before it still has one. Drafts and other releases don't count.
+	const noMac = release("desktop-v0.5.1", ["Guildie-Setup-0.5.1.exe", "Guildie-linux-x86_64.AppImage"]);
+	const draft = release("desktop-v0.6.0", ["Guildie-Setup-0.6.0.exe"], { draft: true });
+	const other = release("addon-v1", ["Guildie-Setup-9.exe"]);
+	const picked = pickDownloads([draft, other, noMac, all]);
+	assert.equal(picked.win, url("Guildie-Setup-0.5.1.exe"));
+	assert.equal(picked.mac, url("Guildie-mac-universal.dmg"));
+	assert.deepEqual(pickDownloads([]), {});
 });

@@ -1,7 +1,7 @@
 # Gear upgrade suggestions
 
 How Guildie decides that an item is an upgrade for a guildmate: the
-"Brisket | upgrade (Feral)" and "Miller | possible upgrade (lvl 24)" rows under Guildie
+"Brisket | upgrade (Feral)" and "Miller | possible upgrade (in 2 lvls)" rows under Guildie
 in the addon's item tooltips, and the "Upgrade for" list in the site's item panel.
 
 It's a best guess from stat weights and what each person wears, not a
@@ -18,7 +18,8 @@ same rules in Lua (`apps/addon/Guildie/Upgrades.lua`); shared test cases
 
 1. **Can they use it?** Class restrictions, armor and weapon types for their
    class at their level, and the item's required level.
-2. **Which spec?** The talent tree they've put the most points in.
+2. **Which spec?** The talent tree they've put the most points in, in their
+   main spec's build (dual spec: the other build is their off spec).
 3. **What's it worth to them?** Each stat on the item times how much that
    stat is worth to their spec (the weights below), plus armor and weapon
    DPS.
@@ -48,14 +49,17 @@ An item is out if:
 - it lists classes and theirs isn't one ("Classes: Rogue"),
 - their class can never use its armor or weapon type,
 - they already wear it (a second ring, trinket or one-hander aside), or it's
-  Unique and they wear one,
+  Unique and they wear one (another item of the same
+  Unique-Equipped category counts what they'd give up: the one they wear),
 - it's a weapon type their class has but doesn't use, unless they list it
   among their preferred weapon types (`unlessChosen`: a hunter's thrown
   weapons, which turn off Auto Shot and their shots), or
-- it needs a level more than **3** above theirs.
+- it needs a level more than **5** above theirs.
 
-If they can use it within 3 levels, it can only be a **Possible upgrade**, shown as
-"Possible upgrade, at lvl 24".
+If they can use it within 5 levels, it can only be a **Possible upgrade**, shown as
+"Possible upgrade, in 2 levels" (the addon: "possible upgrade (in 2 lvls)"). No
+further: what they wear now says less about what they'll want the further off
+the item is, and a wider window mostly tells guilds to bank gear.
 
 ### 3. Their spec
 
@@ -77,6 +81,16 @@ most people level with:
 
 Another tree with 10 or more points is their second spec: an item that only
 suits it can be a **Possible upgrade**, never an Upgrade.
+
+**Dual spec.** A character with two talent builds is judged by their main
+spec's build, not the one they're in: the player's choice on Preferences
+(`characterPreferences.mainSpec`), else the game's primary talents (group
+1). Their other build's spec is the second spec instead of another tree of
+the main build (`buildsOf`, `specsFor` in `shared/upgrades.ts`); a second
+build without 10 points in a tree, or of the same tree, adds none. Each build
+has its own stat priority (`statPriority`, `offStatPriority`); changing the
+main spec swaps them so each stays with its build. Off-spec upgrades still
+compare with the gear worn now.
 
 ### 4. The score
 
@@ -145,7 +159,7 @@ over an empty slot.
 | Verdict              | When                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Upgrade**          | Gain of 15% or more, usable now, main spec, and an armor type they want                                                               |
-| **Possible upgrade** | Anything else that gains 3% or more: a smaller gain, only their second spec, usable within 3 levels, or an armor type they don't want |
+| **Possible upgrade** | Anything else that gains 3% or more: a smaller gain, only their second spec, usable within 5 levels, or an armor type they don't want |
 | **Empty slot**       | Plain armor (no stats: white and grey items) for a slot they have nothing in                                                          |
 | Nothing              | Under 3%, or under 1 point; plain armor over anything they wear                                                                       |
 

@@ -3,8 +3,23 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { ConvexReactClient } from "convex/react";
-import { ErrorPage, NotFoundPage } from "@/components/status-pages";
+import { ErrorPage, NotFoundPage, PageLoading, reloadOnceForStaleChunk } from "@/components/status-pages";
 import { routeTree } from "./routeTree.gen";
+
+/**
+ * After a new deploy replaces hashed route chunks on Cloudflare Workers, an
+ * already-open browser tab or desktop window navigating to an unvisited page
+ * can fail to load the old chunk. Reload once into the new build.
+ */
+function installChunkReloadHandler() {
+	if (typeof window === "undefined") return;
+	const win = window as Window & { __guildieChunkReloadInstalled?: boolean };
+	if (win.__guildieChunkReloadInstalled) return;
+	win.__guildieChunkReloadInstalled = true;
+	window.addEventListener("vite:preloadError", (event) => {
+		if (reloadOnceForStaleChunk()) event.preventDefault();
+	});
+}
 
 export function getRouter() {
 	const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
@@ -37,10 +52,16 @@ export function getRouter() {
 	});
 	convexQueryClient.connect(queryClient);
 
+	installChunkReloadHandler();
+
+	const clientAuth: { read: (() => string | null) | null } = { read: null };
 	const router = createRouter({
 		routeTree,
-		context: { convex, queryClient, convexQueryClient, token: null },
+		context: { convex, queryClient, convexQueryClient, token: null, clientAuth },
 		defaultPreload: "intent",
+		defaultPendingComponent: PageLoading,
+		defaultPendingMs: 150,
+		defaultPendingMinMs: 250,
 		scrollRestoration: true,
 		// Restore the content pane on desktop; the window also restores normally
 		// when phone browsers use document scrolling.

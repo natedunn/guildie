@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 
 /**
- * What a player chose for one of their characters: stat priority, preferred
- * gear types, items removed from its suggestions, whether it's in the sidebar. Kept in its own table
+ * What a player chose for one of their characters: stat priority (per spec,
+ * and which is main, with dual spec), preferred
+ * gear types, items removed from its suggestions, whether it's in the sidebar,
+ * whether its keybinds are public. Kept in its own table
  * (characterPreferences), apart from the claim: a claim is what Battle.net
  * says the player owns and gets rewritten on every sign-in, preferences are
  * the player's and only they change them. Nothing else may delete or
@@ -13,7 +15,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
  */
 export type Preferences = Pick<
 	Doc<"characterPreferences">,
-	"statPriority" | "gearPreference" | "dismissedItems" | "sidebar"
+	"statPriority" | "mainSpec" | "offStatPriority" | "gearPreference" | "dismissedItems" | "sidebar" | "keybindsPublic"
 >;
 
 type Key = Pick<Doc<"ownedCharacters">, "userId" | "flavor" | "region" | "slug">;
@@ -41,9 +43,12 @@ export async function preferencesOf(
 	const from = row ?? claim;
 	return {
 		statPriority: from.statPriority,
+		mainSpec: row?.mainSpec,
+		offStatPriority: row?.offStatPriority,
 		gearPreference: from.gearPreference,
 		dismissedItems: from.dismissedItems,
 		sidebar: row?.sidebar,
+		keybindsPublic: row?.keybindsPublic,
 	};
 }
 
@@ -95,6 +100,28 @@ export async function moveLegacy(ctx: MutationCtx, claim: Doc<"ownedCharacters">
 	}
 	await ctx.db.patch(claim._id, { statPriority: undefined, gearPreference: undefined, dismissedItems: undefined });
 	return true;
+}
+
+/** Every preference row this player has saved (account export). */
+export async function allForUser(ctx: QueryCtx, userId: Id<"users">) {
+	return await ctx.db
+		.query("characterPreferences")
+		.withIndex("by_user_slug", (q) => q.eq("userId", userId))
+		.collect();
+}
+
+/**
+ * Remove every preference row for a player who is deleting their own account
+ * (account.ts). Only account deletion calls this; sync, claims and background
+ * jobs never delete preferences (preferences.test.ts).
+ */
+export async function deleteForUser(ctx: MutationCtx, userId: Id<"users">) {
+	const rows = await ctx.db
+		.query("characterPreferences")
+		.withIndex("by_user_slug", (q) => q.eq("userId", userId))
+		.collect();
+	for (const row of rows) await ctx.db.delete(row._id);
+	return rows.length;
 }
 
 /**

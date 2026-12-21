@@ -21,10 +21,15 @@ export type Crumb = {
 type Match = { routeId: string; params: Record<string, string>; loaderData?: unknown };
 
 const TAB_LABELS: Record<string, string> = {
+	"/settings/privacy": "Privacy",
 	"/settings/guilds": "Guilds",
+	"/settings/data": "Data & account",
 	"/settings/addon": "Addon",
-	"/settings/app": "App",
+	"/settings/app": "Desktop app",
+	"/settings/ai": "AI apps",
+	"/settings/experimental": "Experimental",
 	"/g/$region/$slug/feed": "Feed",
+	"/g/$region/$slug/map": "Map",
 	"/g/$region/$slug/crafting": "Crafting",
 	"/g/$region/$slug/gear": "Gear",
 	"/g/$region/$slug/addons": "Addons",

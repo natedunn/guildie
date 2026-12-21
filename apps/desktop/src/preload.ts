@@ -8,9 +8,11 @@
 //     setToken(token, account?): Promise<void>,   // after the user signs in
 //     signOut(): Promise<void>,                   // when the user signs out
 //     signIn(): Promise<void>,                    // sign in via the browser (see connection.ts pair)
+//     refreshCharacters(): Promise<void>,         // re-read the Battle.net character list, in the browser
 //     getStatus(): Promise<Status>,               // sync status, see connection.ts
 //     onStatus(cb): () => void,                   // ...and its changes
 //     addon: { info, install, uninstall({ savedData }), openFolder },  // the Addon page
+//     backups: { setEnabled(on), backupNow, restore(id, character?), undo },  // UI backups
 //     chooseWowFolder(), uploadNow(), restartToUpdate(),
 //   }
 
@@ -27,12 +29,19 @@ if (isGuildieUrl(location.href)) {
 		setToken: (token: unknown, account?: unknown) => ipcRenderer.invoke("guildie:set-token", token, account),
 		signOut: () => ipcRenderer.invoke("guildie:sign-out"),
 		signIn: () => ipcRenderer.invoke("guildie:sign-in"),
+		refreshCharacters: () => ipcRenderer.invoke("guildie:refresh-characters"),
 		getStatus: () => ipcRenderer.invoke("guildie:get-status"),
 		addon: {
 			info: () => ipcRenderer.invoke("guildie:addon-info"),
 			install: () => ipcRenderer.invoke("guildie:addon-install"),
 			uninstall: (options?: unknown) => ipcRenderer.invoke("guildie:addon-uninstall", options),
 			openFolder: () => ipcRenderer.invoke("guildie:addon-open-folder"),
+		},
+		backups: {
+			setEnabled: (enabled: unknown) => ipcRenderer.invoke("guildie:backups-enabled", enabled),
+			backupNow: () => ipcRenderer.invoke("guildie:backups-now"),
+			restore: (id: unknown, character?: unknown) => ipcRenderer.invoke("guildie:backups-restore", id, character),
+			undo: () => ipcRenderer.invoke("guildie:backups-undo"),
 		},
 		chooseWowFolder: () => ipcRenderer.invoke("guildie:choose-wow"),
 		uploadNow: () => ipcRenderer.invoke("guildie:upload-now"),

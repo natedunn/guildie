@@ -7,8 +7,9 @@
 // millisecond, without asking WoW anything. If koffi can't load, tasklist
 // (a separate program, so a slower check; the caller checks it less often).
 //
-// macOS: a process running from a "World of Warcraft....app" bundle, from
-// `ps` (a separate program: checked less often).
+// macOS: a process running from a "World of Warcraft....app" bundle, or the
+// Windows game under CrossOver or Wine, from `ps` (a separate program: checked
+// less often).
 //
 // Linux: WoW runs under Wine or Proton, where the game's process is named
 // after its .exe (Wow.exe, WowClassic.exe...). /proc/<pid>/comm holds that
@@ -42,12 +43,24 @@ export function isWowExe(name: string) {
 }
 
 /**
- * The game on macOS, from `ps -axo comm=` (the executable's path): inside
- * "World of Warcraft....app/Contents/MacOS/". Not the Battle.net app, not a
- * crash reporter or helper inside the bundle (they live elsewhere in it).
+ * The game on macOS, from a line of `ps -axo args=` (the executable's path and
+ * its arguments, separated by spaces as the paths themselves are):
+ * - the native game: "/.../World of Warcraft....app/Contents/MacOS/...". Not
+ *   the Battle.net app, not a crash reporter or helper inside the bundle (they
+ *   live elsewhere in it), nor a program given that path;
+ * - the Windows game under CrossOver, Wine or the like: Wine shows a process as
+ *   its Windows command line ("C:\\...\\WowClassic.exe ..."), or as its own
+ *   loader with that after it. The first .exe on the line is the program.
  */
-export function isMacWowProcess(path: string) {
-	return /\/World of Warcraft[^/]*\.app\/Contents\/MacOS\/[^/]+$/i.test(path.trim());
+export function isMacWowProcess(line: string) {
+	const command = line.trim();
+	if (/^(?:(?! \/).)*\/World of Warcraft[^/]*\.app\/Contents\/MacOS\//i.test(command)) return true;
+	const exe = /^"?(.*?\.exe)(?=["\s]|$)/i.exec(command)?.[1];
+	if (!exe) return false;
+	if (/^([a-z]:[\\/]|wow[\w-]*\.exe$)/i.test(exe)) return isWowExe(exe);
+	// The loader: a path, or a bare name, with "wine" or "CrossOver" in it.
+	const loader = /^(.*?(?:wine|crossover|cxoffice)[^\s]*)\s/i.exec(exe);
+	return !!loader && (isWowExe(exe) || isWowExe(exe.split(/\s/).pop() ?? ""));
 }
 
 type Direct = () => boolean;
@@ -169,10 +182,10 @@ function viaProc(): boolean {
 	return false;
 }
 
-/** macOS: every process's executable path, from ps. */
+/** macOS: every process's command line, from ps (-ww: whole, however long). */
 function viaPs(): Promise<boolean> {
 	return new Promise((resolve) => {
-		execFile("ps", ["-axo", "comm="], { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) =>
+		execFile("ps", ["-axww", "-o", "args="], { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
 			resolve(!error && stdout.split("\n").some(isMacWowProcess)),
 		);
 	});

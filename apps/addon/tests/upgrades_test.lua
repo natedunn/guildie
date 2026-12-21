@@ -176,6 +176,23 @@ test("reads the hovered item from the item APIs and the tooltip", function()
     eq(list(item.classes), "11,4")
 end)
 
+test("Unique-Equipped categories: read from the tooltip, and where yours is", function()
+    local ring = { id = 21563, name = "Don Rodrigo's Band", equipLoc = "INVTYPE_FINGER", classID = 4, subclassID = 0,
+        stats = { ITEM_MOD_AGILITY_SHORT = 6 } }
+    stubItems({ ring })
+    local item = U.readItem(ring.link, { ring.name, "Unique-Equipped: Band of Don (1)" })
+    eq(item.unique, true)
+    eq(item.limit, "Band of Don")
+    local two = U.readItem(ring.link, { ring.name, "Unique-Equipped: Pair (2)" })
+    eq(two.unique, nil, "two may be worn")
+    eq(two.limit, nil)
+    local rules, m = vectors.rules, vectors.members.Don
+    local live = U.liveMember(m, rules, 30, function(slot) if slot == 12 then return 21563, item end end)
+    eq(live.limits["Band of Don"], 12, "where it is now")
+    live = U.liveMember(m, rules, 30, function(slot) if slot == 11 then return 5011, nil end end)
+    eq(live.limits["Band of Don"], 11, "not loaded yet: the site's")
+end)
+
 test("no GetItemStats: reads the English tooltip; weapons' DPS", function()
     local axe = {
         id = 3, name = "Axe", equipLoc = "INVTYPE_2HWEAPON", classID = 2, subclassID = 1,
@@ -328,7 +345,7 @@ test("tooltip line: plain armor for an empty slot, and an armor type they don't 
     eq(plain(hover(hood)[1]), "Miller | empty slot (Arms, cloth)")
 end)
 
-test("tooltip line: possible upgrade (lvl 24) and second spec; nothing when nobody qualifies", function()
+test("tooltip line: possible upgrade (in N lvls) and second spec; nothing when nobody qualifies", function()
     wow.state.time = vectors.members.Brisket.seen + 60
     local helm = {
         id = 5, name = "Spellweaver Cowl", equipLoc = "INVTYPE_HEAD", classID = 4, subclassID = 1, reqLevel = 33,
@@ -345,13 +362,21 @@ test("tooltip line: possible upgrade (lvl 24) and second spec; nothing when nobo
     stubItems({ helm, sword, resist })
     _G.GuildieData = guildData({ vectors.members.Brisket, vectors.members.Miller, vectors.members.Frosty, vectors.members.Rage })
     local helm_rows = hover(helm)
-    eq(plain(helm_rows[1]), "Frosty | possible upgrade (lvl 33)")
-    eq(plain(helm_rows[2]), "Brisket | possible upgrade (Restoration, lvl 33)")
+    eq(plain(helm_rows[1]), "Frosty | possible upgrade (in 3 lvls)")
+    eq(plain(helm_rows[2]), "Brisket | possible upgrade (Restoration, in 3 lvls)")
     local sword_rows = hover(sword)
     eq(#sword_rows, 2, "upgrade first, then maybe")
     eq(plain(sword_rows[1]), "Rage | upgrade (Fury)")
-    eq(plain(sword_rows[2]), "Miller | possible upgrade (lvl 25)")
+    eq(plain(sword_rows[2]), "Miller | possible upgrade (in 3 lvls)")
     eq(table.concat(hover(resist)), "No guildmates need this", "nobody")
+    -- Restoration as Brisket's other talent build (dual spec): an off-spec upgrade.
+    local dual = {}
+    for k, v in pairs(vectors.members.Brisket) do dual[k] = v end
+    dual.offSpec = true
+    _G.GuildieData = guildData({ dual, vectors.members.Frosty })
+    eq(plain(hover(helm)[2]), "Brisket | off-spec upgrade (Restoration, in 3 lvls)")
+    eq(U.label({ kind = "maybe", second = true }, dual), "off-spec upgrade")
+    eq(U.label({ kind = "maybe", second = true }, vectors.members.Brisket), "possible upgrade", "a second tree of one build")
     -- Older data without `upgrades`: just the reagent line, if any.
     _G.GuildieData = { version = 1, mine = {}, reagents = {} }
     eq(table.concat(hover(sword)), "No guildmates need this")
@@ -402,8 +427,9 @@ test("for you: quest rewards and rolls that bind to you still get your row", fun
     stubItems({ reward, WORN_GLOVES })
     playAs(vectors.members.Brisket, { [10] = WORN_GLOVES })
     local rows = hover(reward)
-    eq(#rows, 1, "guildmates can't get it")
+    eq(#rows, 2, "guildmates can't get it")
     eq(plain(rows[1]), "You | upgrade")
+    eq(plain(rows[2]), "Binds when picked up, can't be traded", "and says why there's nobody else")
 end)
 
 test("for you: not an upgrade, can't use, needs a level; and the setting", function()
@@ -426,6 +452,13 @@ test("for you: not an upgrade, can't use, needs a level; and the setting", funct
     eq(plain(hover(GLOVES)[1]), "You | not an upgrade")
     eq(plain(hover(chain)[1]), "You | can't use", "druids don't wear mail")
     eq(plain(hover(later)[1]), "You | needs lvl 40")
+    -- Only your row: still say nobody else needs it.
+    GuildieData.upgrades.members = {}
+    local rows = hover(GLOVES)
+    eq(plain(rows[1]), "You | not an upgrade")
+    eq(plain(rows[2]), "No guildmates need this")
+    eq(#rows, 2)
+    playAs(vectors.members.Brisket, { [10] = strong })
     GuildieDB.settings = { showForYou = false }
     eq(plain(hover(GLOVES)[1]), "Miller | possible upgrade (Arms, leather)")
     GuildieDB.settings = nil

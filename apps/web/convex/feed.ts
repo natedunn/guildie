@@ -360,8 +360,41 @@ export const days = query({
 
 		// Portraits, read once per character; and who their players hid from
 		// Guildie, whose numbers don't count (past ones too).
+		const slugSet = new Set<string>();
+		for (const e of events) {
+			slugSet.add(e.character.slug);
+			if (e.other?.slug) slugSet.add(e.other.slug);
+		}
+		const charIdSet = new Set<Id<"characters">>(turnIns.map((t) => t.characterId));
+		const uniqueSlugs = [...slugSet];
+		const uniqueCharIds = [...charIdSet];
+		const [slugRows, charDocs] = await Promise.all([
+			Promise.all(
+				uniqueSlugs.map((slug) =>
+					ctx.db
+						.query("characters")
+						.withIndex("by_slug", (q) => q.eq("flavor", guild.flavor).eq("region", guild.region).eq("slug", slug))
+						.first(),
+				),
+			),
+			Promise.all(uniqueCharIds.map((id) => ctx.db.get(id))),
+		]);
 		const avatars = new Map<string, string | undefined>();
 		const hiddenSlugs = new Set<string>();
+		for (const [i, slug] of uniqueSlugs.entries()) {
+			const row = slugRows[i];
+			avatars.set(slug, row?.avatarUrl);
+			if (row?.hidden) hiddenSlugs.add(slug);
+		}
+		const characters = new Map<Id<"characters">, Doc<"characters"> | null>(
+			uniqueCharIds.map((id, i) => [id, charDocs[i]]),
+		);
+		for (const c of charDocs) {
+			if (c && !avatars.has(c.slug)) {
+				avatars.set(c.slug, c.avatarUrl);
+				if (c.hidden) hiddenSlugs.add(c.slug);
+			}
+		}
 		const look = async (slug: string) => {
 			if (avatars.has(slug)) return;
 			const row = await ctx.db
@@ -380,7 +413,6 @@ export const days = query({
 			await look(c.slug);
 			return { slug: c.slug, name: c.name, classId: c.classId, avatarUrl: avatars.get(c.slug) };
 		};
-		const characters = new Map<Id<"characters">, Doc<"characters"> | null>();
 
 		const out = [];
 		for (const range of ranges) {
@@ -500,40 +532,54 @@ export const list = query({
 			reactions.set(r.eventId, list);
 		}
 
-		const avatars = new Map<string, string | undefined>();
-		// Characters their players hid from Guildie: their events go, past ones too.
-		const hidden = new Set<string>();
-		const items = new Map<number, Doc<"items"> | null>();
-		const quests = new Map<number, string | undefined>();
+		const slugSet = new Set<string>();
+		const itemIdSet = new Set<number>();
+		const questIdSet = new Set<number>();
 		for (const e of shown) {
-			for (const c of [e.character, e.other]) {
-				if (!c || avatars.has(c.slug)) continue;
-				const row = await ctx.db
-					.query("characters")
-					.withIndex("by_slug", (q) => q.eq("flavor", guild.flavor).eq("region", guild.region).eq("slug", c.slug))
-					.first();
-				avatars.set(c.slug, row?.avatarUrl);
-				if (row?.hidden) hidden.add(c.slug);
-			}
-			if (e.itemId !== undefined && !items.has(e.itemId)) {
-				const id = e.itemId;
-				items.set(
-					id,
-					await ctx.db
+			slugSet.add(e.character.slug);
+			if (e.other) slugSet.add(e.other.slug);
+			if (e.itemId !== undefined) itemIdSet.add(e.itemId);
+			for (const id of e.questIds ?? []) questIdSet.add(id);
+		}
+		const uniqueSlugs = [...slugSet];
+		const uniqueItemIds = [...itemIdSet];
+		const uniqueQuestIds = [...questIdSet];
+		const [charRows, itemRows, questRows] = await Promise.all([
+			Promise.all(
+				uniqueSlugs.map((slug) =>
+					ctx.db
+						.query("characters")
+						.withIndex("by_slug", (q) => q.eq("flavor", guild.flavor).eq("region", guild.region).eq("slug", slug))
+						.first(),
+				),
+			),
+			Promise.all(
+				uniqueItemIds.map((id) =>
+					ctx.db
 						.query("items")
 						.withIndex("by_itemId", (q) => q.eq("itemId", id))
 						.unique(),
-				);
-			}
-			for (const id of e.questIds ?? []) {
-				if (quests.has(id)) continue;
-				const row = await ctx.db
-					.query("quests")
-					.withIndex("by_questId", (q) => q.eq("questId", id))
-					.unique();
-				quests.set(id, row?.title);
-			}
+				),
+			),
+			Promise.all(
+				uniqueQuestIds.map((id) =>
+					ctx.db
+						.query("quests")
+						.withIndex("by_questId", (q) => q.eq("questId", id))
+						.unique(),
+				),
+			),
+		]);
+		const avatars = new Map<string, string | undefined>();
+		// Characters their players hid from Guildie: their events go, past ones too.
+		const hidden = new Set<string>();
+		for (const [i, slug] of uniqueSlugs.entries()) {
+			const row = charRows[i];
+			avatars.set(slug, row?.avatarUrl);
+			if (row?.hidden) hidden.add(slug);
 		}
+		const items = new Map<number, Doc<"items"> | null>(uniqueItemIds.map((id, i) => [id, itemRows[i]]));
+		const quests = new Map<number, string | undefined>(uniqueQuestIds.map((id, i) => [id, questRows[i]?.title]));
 		return {
 			hidden: false as const,
 			more,

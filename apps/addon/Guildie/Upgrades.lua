@@ -1,6 +1,6 @@
 -- Gear-upgrade suggestions on item tooltips: which guildmates the hovered
 -- item might help (rows under Guildie: "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)",
--- "Miller | possible upgrade (lvl 24)").
+-- "Miller | possible upgrade (in 2 lvls)").
 -- A best guess from stat weights, not a sim.
 --
 -- The rules, the weights and each guildmate (level, spec, scores of what they
@@ -219,7 +219,7 @@ function U.usableAt(item, m, rules, itemID)
 end
 
 --- What the item would replace: base score, slots compared against.
-function U.baseline(item, slots, th, offHand)
+local function ownBaseline(item, slots, th, offHand)
     local function at(s) return slots[s] or 0 end
     local t = item.invType
     if t == "FINGER" then
@@ -241,6 +241,21 @@ function U.baseline(item, slots, th, offHand)
     return at(slot), { slot }
 end
 
+--- `limits`: Unique-Equipped category -> the slot with the one they wear. It
+--- has to go: in a slot the item can take, it's what the item replaces;
+--- elsewhere, it goes too (baseline in upgrades.ts).
+function U.baseline(item, slots, th, offHand, limits)
+    local shared = item.limit and limits and limits[item.limit]
+    if not shared then return ownBaseline(item, slots, th, offHand) end
+    if contains(SLOTS_BY_INV_TYPE[item.invType], shared) and item.invType ~= "2HWEAPON" then
+        return slots[shared] or 0, { shared }
+    end
+    local base, against = ownBaseline(item, slots, th, offHand)
+    if contains(against, shared) then return base, against end
+    table.insert(against, shared)
+    return base + (slots[shared] or 0), against
+end
+
 local function gainFor(item, m, specKey, slots, rules)
     local spec = rules.specs[specKey]
     local cls = rules.classes[m.classId]
@@ -253,7 +268,7 @@ local function gainFor(item, m, specKey, slots, rules)
     for _, offHand in ipairs(options) do
         local score, stat, total, off = U.scoreItem(item, spec.w, m.level, cls, rules, offHand, m)
         if U.suits(score, U.fitOf(item, spec, rules, stat), total, rules) then
-            local base, against = U.baseline(item, slots, m.th, offHand)
+            local base, against = U.baseline(item, slots, m.th, offHand, m.limits)
             local gain = (score - base) / math.max(base, rules.minBase)
             local empty = true
             for _, slot in ipairs(against) do
@@ -502,6 +517,7 @@ function U.readItem(link, lines)
     local classesPattern = patternOf(ITEM_CLASSES_ALLOWED, "Classes: %s")
     local unique = { [ITEM_UNIQUE or "Unique"] = true, [ITEM_UNIQUE_EQUIPPABLE or "Unique-Equipped"] = true }
     local uniqueMultiple = patternOf(ITEM_UNIQUE_MULTIPLE, "Unique (%d)")
+    local limitPattern = patternOf(ITEM_LIMIT_CATEGORY, "Unique-Equipped: %s (%d)")
     for i, text in ipairs(lines or {}) do
         if i > 1 and type(text) == "string" then
             local classes = text:match(classesPattern)
@@ -513,6 +529,9 @@ function U.readItem(link, lines)
                 end
             elseif unique[text] or text:match(uniqueMultiple) then
                 item.unique = true
+            elseif text:match(limitPattern) then
+                -- Only one of the category at a time ("(1)"); more is no limit here.
+                if text:match("%((%d+)%)$") == "1" then item.unique, item.limit = true, text:match(limitPattern) end
             elseif not fromApi then
                 -- No GetItemStats: read the (English) tooltip instead.
                 local value, statName = text:match("^([%+%-]%d+) (.+)$")
@@ -547,7 +566,7 @@ function U.liveMember(m, rules, level, read)
     local cls = rules.classes[m.classId]
     local spec, spec2 = rules.specs[m.spec], m.spec2 and m.slots2 and rules.specs[m.spec2]
     if not cls or not spec then return live end
-    local slots, slots2, keys, worn = {}, spec2 and {} or nil, {}, {}
+    local slots, slots2, keys, worn, limits = {}, spec2 and {} or nil, {}, {}, {}
     local th = nil
     for slot = 1, 18 do
         if slot ~= 4 then
@@ -566,22 +585,35 @@ function U.liveMember(m, rules, level, read)
                         if v ~= 0 then values[k], any = v, true end
                     end
                     if any then keys[slot] = values end
+                    if item.limit then limits[item.limit] = slot end
                     if slot == 16 and item.invType == "2HWEAPON" then th = true end
                 else
                     slots[slot] = m.slots and m.slots[slot]
                     if spec2 then slots2[slot] = m.slots2[slot] end
                     keys[slot] = m.keys and m.keys[slot]
+                    for category, at in pairs(m.limits or {}) do
+                        if at == slot then limits[category] = slot end
+                    end
                     if slot == 16 then th = m.th end
                 end
             end
         end
     end
     live.slots, live.slots2, live.keys, live.worn, live.th = slots, slots2, keys, worn, th
+    live.limits = limits
     return live
 end
 
 local ARMOR_NAMES = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
 local LABELS = { upgrade = "upgrade", maybe = "possible upgrade", empty = "empty slot" }
+
+--- A verdict's word: "upgrade", "possible upgrade", "empty slot", or "off-spec
+--- upgrade" when it's for their other talent build (dual spec: `offSpec`),
+--- not a second tree of the one they play.
+function U.label(v, m)
+    if v.second and m.offSpec then return "off-spec upgrade" end
+    return LABELS[v.kind] or "possible upgrade"
+end
 
 -- Short stat names for "-3 Int" (STAT_SHORT in upgrades.ts).
 local STAT_SHORT = {
@@ -590,6 +622,13 @@ local STAT_SHORT = {
     CRIT_RATING = "Crit", HIT_RATING = "Hit", DEFENSE_SKILL_RATING = "Def", MANA_REGENERATION = "MP5",
     ARMOR = "Armor",
 }
+
+--- How far off an item they can't wear yet is: "in 1 lvl", "in 4 lvls".
+function U.levelsAway(at, level)
+    local n = at - (level or at)
+    if n <= 0 then return "lvl " .. at end
+    return "in " .. n .. (n == 1 and " lvl" or " lvls")
+end
 
 --- What a verdict gives up of the priority stats, as notes: "-3 Int"; at most two.
 function U.lostNotes(v, notes)
@@ -602,7 +641,7 @@ function U.lostNotes(v, notes)
 end
 
 --- What the item is to you, as a row's right side: "upgrade",
---- "upgrade (-3 Int)", "possible upgrade (cloth)", "empty slot", "not an upgrade",
+--- "upgrade (-3 Int)", "possible upgrade (cloth)", "off-spec upgrade (Shadow)", "empty slot", "not an upgrade",
 --- "needs lvl 30", "can't use"; nil when you wear it.
 function U.forYou(item, itemID, m, rules)
     if itemID and contains(m.worn, itemID) then return nil end
@@ -618,7 +657,7 @@ function U.forYou(item, itemID, m, rules)
         end
         return "can't use"
     end
-    local text = LABELS[v.kind] or "possible upgrade"
+    local text = U.label(v, m)
     -- No percent: the weights are a best guess, not precise enough to quote;
     -- the game's compare tooltip shows the actual stat changes.
     local notes = {}
@@ -627,7 +666,7 @@ function U.forYou(item, itemID, m, rules)
         if spec then table.insert(notes, spec.name) end
     end
     if v.off and ARMOR_NAMES[v.off] then table.insert(notes, ARMOR_NAMES[v.off]) end
-    if v.at then table.insert(notes, "lvl " .. v.at) end
+    if v.at then table.insert(notes, U.levelsAway(v.at, m.level)) end
     U.lostNotes(v, notes)
     if #notes > 0 then text = text .. " (" .. table.concat(notes, ", ") .. ")" end
     return text
@@ -729,7 +768,8 @@ end
 
 --- Rows under the tooltip's Guildie header, one per person, upgrades first:
 --- { left = "Brisket", right = "upgrade (Feral)" }, { left = "Pip", right =
---- "possible upgrade (Str/Int/Agi)" }, { left = "Miller", right = "possible upgrade (lvl 24)" },
+--- "possible upgrade (Str/Int/Agi)" }, { left = "Holly", right = "off-spec upgrade (Shadow)" },
+--- { left = "Miller", right = "possible upgrade (in 2 lvls)" },
 --- { left = "Todd", right = "possible upgrade (Enhancement, cloth)" }, { left = "Skurg",
 --- right = "empty slot (Arms)" }, or nil. `color(name, classId)` colors a name.
 function U.lines(item, itemID, color)
@@ -740,22 +780,23 @@ function U.lines(item, itemID, color)
     local me = UnitName and UnitName("player")
     if me then skip[me] = true end
     local now = (GetServerTime and GetServerTime()) or time()
-    local picks = U.suggest(item, data.members, data.rules, { now = now, skip = skip, itemID = itemID, max = 3 })
+    -- Guildmates online with Guildie as they are now (Peers.lua), the rest as Guildie saw them.
+    local members = ns.peers and ns.peers.members(data.members, data.rules) or data.members
+    local picks = U.suggest(item, members, data.rules, { now = now, skip = skip, itemID = itemID, max = 3 })
     if #picks == 0 then return nil end
-    local LABELS = { upgrade = "upgrade", maybe = "possible upgrade", empty = "empty slot" }
     local ARMOR_NAMES = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
     local rows = {}
     for _, p in ipairs(picks) do
         local v = p.verdict
         local spec = data.rules.specs[v.spec]
-        -- "(Feral)", "(lvl 24)", "(Restoration, lvl 24)" when it's for their second
+        -- "(Feral)", "(in 2 lvls)", "(Restoration, in 2 lvls)" when it's for their second
         -- spec, "(Enhancement, cloth)" for an armor type they don't want.
         local notes = {}
         if spec and (v.second or not v.at) then table.insert(notes, spec.name) end
         if v.off and ARMOR_NAMES[v.off] then table.insert(notes, ARMOR_NAMES[v.off]) end
-        if v.at then table.insert(notes, "lvl " .. v.at) end
+        if v.at then table.insert(notes, U.levelsAway(v.at, p.member.level)) end
         U.lostNotes(v, notes)
-        local right = (LABELS[v.kind] or "possible upgrade") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
+        local right = U.label(v, p.member) .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
         -- Already in order (suggest): upgrades, then possible upgrades.
         table.insert(rows, { left = color(p.member.name, p.member.classId), right = right })
     end

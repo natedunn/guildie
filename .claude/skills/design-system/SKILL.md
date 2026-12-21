@@ -1,13 +1,13 @@
 ---
 
 name: design-system
-description: Guildie's visual rules, tokens and shared UI components, and how to check UI changes with screenshots. Use when building or restyling any page or component in apps/web/src, adding a shadcn component, choosing colors, type or spacing, showing items, characters or classes, or reviewing how something looks on the web, on phones and in the Windows app.
+description: Guildie's visual rules, tokens and shared UI components, and how to check UI changes with screenshots. Use when building or restyling any page or component in apps/web/src, adding a shadcn component, choosing colors, type or spacing, showing items, characters or classes, or reviewing how something looks on the web, on phones and in the desktop app.
 ---
 
 # Design system
 
 Minimal, dark only, an **app** rather than a website. The same React app runs
-on guildie.club and inside the Windows app, so every page must work in both.
+on guildie.club and inside the desktop app, so every page must work in both.
 
 ## Rules
 
@@ -17,7 +17,7 @@ on guildie.club and inside the Windows app, so every page must work in both.
   sidebar. On the web the breadcrumbs bar (md up) and the phone top bar are
   frosted and float over the top of the pane; the pane pads its top by
   `--pane-inset` and the page scrolls under them (sticky things keep
-  `top: 0`, which already stops under the bar). In the Windows app
+  `top: 0`, which already stops under the bar). In the desktop app
   (`html[data-desktop="true"]`) the sidebar and 40px title bar sit on the
   window's material (Mica), above the pane; the content pane stays solid.
 - **The look: light on dark** (it started on the landing page and runs
@@ -59,7 +59,7 @@ on guildie.club and inside the Windows app, so every page must work in both.
   (give it `relative`, or `sr-only` labels inside widen the pane). A table
   with a sticky head (`.table-sticky`) can't scroll sideways at all: drop
   columns by the pane's width with container queries (`@container`,
-  `@max-2xl:hidden`; the roster does), since the sidebar and the Windows app
+  `@max-2xl:hidden`; the roster does), since the sidebar and the desktop app
   change the pane's width, not the viewport's.
 - Touch screens (`pointer-coarse:`) get ~40px buttons, nav rows and chips
   (`ui/button.tsx`, `app.css`) and 16px text fields (no iOS zoom). Small icon

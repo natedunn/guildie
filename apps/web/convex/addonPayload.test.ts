@@ -89,6 +89,25 @@ test("when the level was reached (levelAt), optional", () => {
 	assert.equal(parseCharacter({ ...v1, levelAt: NOW / 1000 + 3600 }, NOW).ok, false);
 });
 
+test("gold on hand, optional, whole copper, with when it was read", () => {
+	const r = parseCharacter({ ...v1, money: 123456, moneyAt: T - 60 }, NOW);
+	assert.ok(r.ok);
+	assert.equal(r.character.money, 123456);
+	assert.equal(r.character.moneyAt, (T - 60) * 1000);
+	// A real 0 counts; an older addon's (no read time, always logout's 0) doesn't.
+	const broke = parseCharacter({ ...v1, money: 0, moneyAt: T }, NOW);
+	assert.ok(broke.ok);
+	assert.equal(broke.character.money, 0);
+	const old = parseCharacter({ ...v1, money: 0 }, NOW);
+	assert.ok(old.ok);
+	assert.equal(old.character.money, undefined);
+	const none = parseCharacter(v1, NOW);
+	assert.ok(none.ok);
+	assert.equal(none.character.money, undefined);
+	assert.equal(parseCharacter({ ...v1, money: -1, moneyAt: T }, NOW).ok, false);
+	assert.equal(parseCharacter({ ...v1, money: 1.5, moneyAt: T }, NOW).ok, false);
+});
+
 test("version 2: gear, professions, recipes", () => {
 	const r = parseCharacter(v2, NOW);
 	assert.ok(r.ok, !r.ok ? r.error : "");
@@ -525,4 +544,40 @@ test("matchTrainer: only certain matches, at least skill 1", () => {
 	]);
 	assert.equal(out.ambiguous, 3);
 	assert.equal(out.unmatched, 1);
+});
+
+test("keybinds: cleaned rather than refused, one command per key", () => {
+	const parsed = parseCharacter(
+		{
+			...v2,
+			keybinds: {
+				capturedAt: T,
+				set: 2,
+				list: [
+					{ key: "W", command: "MOVEFORWARD", label: "Move Forward", category: "Movement Keys" },
+					{
+						key: "SHIFT-F",
+						command: "ACTIONBUTTON2",
+						action: { type: "spell", id: 585, name: "Smite", icon: "135924" },
+					},
+					{ key: "SHIFT-F", command: "ACTIONBUTTON3" },
+					{ key: "1", command: "ACTIONBUTTON1", action: { type: "macro", name: "|cffffffffHeal|r", icon: "../x" } },
+					{ key: "", command: "JUMP" },
+					"not a bind",
+				],
+			},
+		},
+		NOW,
+	);
+	assert.ok(parsed.ok);
+	assert.equal(parsed.character.keybinds?.capturedAt, T * 1000);
+	assert.equal(parsed.character.keybinds?.set, 2);
+	assert.deepEqual(parsed.character.keybinds?.list, [
+		{ key: "W", command: "MOVEFORWARD", label: "Move Forward", category: "Movement Keys" },
+		{ key: "SHIFT-F", command: "ACTIONBUTTON2", action: { type: "spell", id: 585, name: "Smite", icon: "135924" } },
+		{ key: "1", command: "ACTIONBUTTON1", action: { type: "macro", name: "Heal" } },
+	]);
+	const older = parseCharacter(v2, NOW);
+	assert.ok(older.ok);
+	assert.equal(older.character.keybinds, undefined, "older addons don't send them");
 });

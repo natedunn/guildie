@@ -45,4 +45,34 @@ test("macOS: the game's app bundle, not Battle.net or a helper", () => {
 		),
 	);
 	assert.ok(!isMacWowProcess("/usr/bin/World of Warcraft"));
+	// With its arguments; and a program that was given the game's path isn't the game.
+	assert.ok(
+		isMacWowProcess(
+			"/Applications/World of Warcraft/_forever_/World of Warcraft Classic.app/Contents/MacOS/World of Warcraft Classic -launcherlogin -uid wow/x",
+		),
+	);
+	assert.ok(
+		!isMacWowProcess(
+			"/usr/bin/open /Applications/World of Warcraft/_retail_/World of Warcraft.app/Contents/MacOS/World of Warcraft",
+		),
+	);
+});
+
+test("macOS: the Windows game under CrossOver or Wine", () => {
+	const wow = "C:\\Program Files (x86)\\World of Warcraft\\_forever_\\WowClassic.exe";
+	const loader = "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine";
+	assert.ok(isMacWowProcess(wow));
+	assert.ok(isMacWowProcess(`${wow} -launcherlogin -uid wow_forever`));
+	assert.ok(isMacWowProcess(`"${wow}" -launch`));
+	assert.ok(isMacWowProcess("Wow.exe"));
+	assert.ok(isMacWowProcess(`${loader} ${wow}`));
+	assert.ok(isMacWowProcess("wine64-preloader Wow.exe"));
+	assert.ok(isMacWowProcess("/opt/homebrew/bin/wine64 /Users/me/Games/World of Warcraft/_retail_/Wow.exe"));
+	assert.ok(!isMacWowProcess("C:\\Program Files (x86)\\Battle.net\\Battle.net.exe --game=wow"));
+	assert.ok(!isMacWowProcess("C:\\Program Files (x86)\\World of Warcraft\\World of Warcraft Launcher.exe"));
+	assert.ok(!isMacWowProcess("C:\\windows\\system32\\services.exe"));
+	assert.ok(!isMacWowProcess(`${loader} C:\\windows\\system32\\explorer.exe /desktop`));
+	assert.ok(!isMacWowProcess("grep Wow.exe"));
+	assert.ok(!isMacWowProcess("vim /Users/me/World of Warcraft/Wow.exe"));
+	assert.ok(!isMacWowProcess(""));
 });

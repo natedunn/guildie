@@ -184,7 +184,7 @@ const UPGRADES = [
 	{
 		name: "Hollis",
 		spec: "Arms",
-		verdict: "Possible upgrade, at lvl 24",
+		verdict: "Possible upgrade, in 2 levels",
 		why: "+14 Strength over Rough Copper Vest",
 		quiet: true,
 	},
@@ -585,7 +585,7 @@ export function AddonSection() {
 							lines={[
 								{ name: "Brisket", note: "upgrade (Feral)" },
 								{ name: "Pip", note: "possible upgrade (Agi/Str)" },
-								{ name: "Miller", note: "possible upgrade (lvl 17)" },
+								{ name: "Miller", note: "possible upgrade (in 2 lvls)" },
 							]}
 						/>
 						<GameTooltip

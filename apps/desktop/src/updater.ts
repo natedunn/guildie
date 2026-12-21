@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import type { Log } from "@guildie/sync";
 import { app, net } from "electron";
 import { autoUpdater } from "electron-updater";
+import { confirmStart, startGuard } from "./mac-swap.ts";
 import { appBundleOf, MacUpdater, macUpdateBlocker } from "./mac-updater.ts";
 
 // Hourly: a check is one small file (latest*.yml) from GitHub.
@@ -56,6 +57,40 @@ export function canSelfUpdate() {
 	return !selfUpdateBlocker();
 }
 
+// ---- macOS: a new version's first starts (src/mac-swap.ts) ----
+
+const macUpdateState = () => join(app.getPath("userData"), "update-state");
+/** Running this long without crashing is a good start (or quitting normally before that). */
+const GOOD_START_MS = 10_000;
+
+/** First thing at start; false when this start has to end now (an update is going in, or being rolled back). */
+export function guardMacStart(log: Log): boolean {
+	const bundle = process.platform === "darwin" && app.isPackaged ? appBundleOf(process.execPath) : undefined;
+	if (!bundle) return true;
+	try {
+		return startGuard({
+			state: macUpdateState(),
+			bundle,
+			version: app.getVersion(),
+			logFile: join(app.getPath("userData"), "guildie.log"),
+			log,
+		});
+	} catch (e) {
+		// Never what keeps Guildie from starting.
+		log(`Update: couldn't check the last install: ${(e as Error).message}`);
+		return true;
+	}
+}
+
+/** Once everything is up: this version works, so the one before it can go. */
+export function confirmMacStart() {
+	const bundle = process.platform === "darwin" && app.isPackaged ? appBundleOf(process.execPath) : undefined;
+	if (!bundle) return;
+	const confirm = () => confirmStart(macUpdateState(), bundle);
+	setTimeout(confirm, GOOD_START_MS);
+	app.once("will-quit", confirm);
+}
+
 /** Where updating stands, for the tray and Settings → App. */
 export type UpdateState =
 	| { state: "off" }
@@ -92,6 +127,8 @@ export function startUpdater(
 			currentVersion: app.getVersion(),
 			bundle,
 			workDir: join(app.getPath("userData"), "update"),
+			stateDir: macUpdateState(),
+			systemVersion: process.getSystemVersion(),
 			logFile: join(app.getPath("userData"), "guildie.log"),
 			// For trying an update against a local server (README.md, "Testing a macOS update").
 			feedUrl: process.env.GUILDIE_MAC_UPDATE_FEED || undefined,

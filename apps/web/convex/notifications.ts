@@ -5,14 +5,16 @@ import { internalMutation, type MutationCtx, mutation, type QueryCtx, query } fr
 import {
 	CHANNELS,
 	GAME_WINDOW_MS,
+	isRosterKind,
 	KEEP_MS,
 	type NotificationKind,
+	notificationSince,
 	notificationText,
 	TOAST_WINDOW_MS,
 } from "./shared/notifications";
 
 // Notifications: things that happened to a player's requests, for the site's
-// inbox, the Windows app (a system notification, helper.takeToasts) and the
+// inbox, the desktop app (a system notification, helper.takeToasts) and the
 // addon (a chat line at login, GuildieData.notifications). Each is written
 // once, with its text, when it happens.
 
@@ -70,8 +72,8 @@ export async function notify(
 	actor?: Actor,
 	what?: { name: string; quantity?: number },
 ) {
-	const guild = await ctx.db.get(r.guildId);
-	if (!guild) return;
+	const [guild, recipient] = await Promise.all([ctx.db.get(r.guildId), ctx.db.get(userId)]);
+	if (!guild || !recipient) return;
 	// The crafter's link opens their "I can help" view; the requester's their own.
 	const view = userId === r.userId ? "mine" : "help";
 	await ctx.db.insert("notifications", {
@@ -92,18 +94,56 @@ const recent = (ctx: QueryCtx, userId: Id<"users">) =>
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.order("desc");
 
-/** The inbox: the latest 50, newest first, with the guild's name. */
+/**
+ * Tell a player about their own character and Blizzard's guild roster
+ * (pending.ts). "Pending" once per character and guild; "joined" only after a
+ * "pending", so adding a guild doesn't announce every claimed member.
+ */
+export async function notifyRoster(
+	ctx: MutationCtx,
+	userId: Id<"users">,
+	guild: Doc<"guilds">,
+	kind: "rosterPending" | "rosterJoined",
+	character: Actor,
+) {
+	const earlier = await recent(ctx, userId)
+		.filter((q) => q.eq(q.field("guildId"), guild._id))
+		.take(200);
+	const sent = (k: NotificationKind) => earlier.some((n) => n.kind === k && n.actor?.slug === character.slug);
+	if (sent(kind)) return;
+	if (kind === "rosterJoined" && !sent("rosterPending")) return;
+	await ctx.db.insert("notifications", {
+		userId,
+		guildId: guild._id,
+		kind,
+		actor: { name: character.name, slug: character.slug, classId: character.classId },
+		text: notificationText(kind, { name: guild.name }, character),
+		link: `/c/${guild.region}/${encodeURIComponent(character.slug)}`,
+		at: Date.now(),
+	});
+}
+
+/** The inbox: the latest 50, newest first, with the guild's name, the item and where the request stands now. */
 export const list = query({
 	args: {},
 	handler: async (ctx) => {
 		const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
 		if (!userId) return null;
 		const rows = await recent(ctx, userId).take(50);
-		const guilds = new Map<Id<"guilds">, Doc<"guilds"> | null>();
-		for (const n of rows) if (!guilds.has(n.guildId)) guilds.set(n.guildId, await ctx.db.get(n.guildId));
+		const guildIds = [...new Set(rows.map((n) => n.guildId))];
+		const requestIds = [...new Set(rows.flatMap((n) => (n.requestId ? [n.requestId] : [])))];
+		const [guildDocs, requestDocs] = await Promise.all([
+			Promise.all(guildIds.map((id) => ctx.db.get(id))),
+			Promise.all(requestIds.map((id) => ctx.db.get(id))),
+		]);
+		const guilds = new Map<Id<"guilds">, Doc<"guilds"> | null>(guildIds.map((id, i) => [id, guildDocs[i]]));
+		const requests = new Map<Id<"requests">, Doc<"requests"> | null>(requestIds.map((id, i) => [id, requestDocs[i]]));
+		const itemViews = await Promise.all(requestDocs.map((r) => (r ? inboxItem(ctx, r) : Promise.resolve(null))));
+		const things = new Map<Id<"requests">, InboxItem | null>(requestIds.map((id, i) => [id, itemViews[i]]));
 		return rows.flatMap((n) => {
 			const guild = guilds.get(n.guildId);
 			if (!guild) return [];
+			const r = n.requestId ? requests.get(n.requestId) : null;
 			return [
 				{
 					_id: n._id,
@@ -112,13 +152,50 @@ export const list = query({
 					actor: n.actor,
 					guild: { name: guild.name, region: guild.region, slug: guild.slug },
 					view: n.link.includes("view=help") ? ("help" as const) : ("mine" as const),
+					/** Roster kinds lead to the character, not the requests. */
+					character: isRosterKind(n.kind) ? n.actor : undefined,
 					at: n.at,
 					read: n.readAt !== undefined,
+					item: (n.requestId && things.get(n.requestId)) || null,
+					since: r ? notificationSince(n.kind, n.at, userId, r) : undefined,
+					// Written into the text only ("Brenna mailed you 7 Silk Cloth").
+					mailed: n.kind === "itemsMailed" ? Number(/ mailed you (\d+) /.exec(n.text)?.[1]) || undefined : undefined,
 				},
 			];
 		});
 	},
 });
+
+type InboxItem = {
+	name: string;
+	quality?: string;
+	icon?: string;
+	quantity?: number;
+	/** The amount goes first ("20 Silk Cloth"), not after ("Silk Bandage ×2"). */
+	prefix: boolean;
+	/** No item: an enchant, shown with the Enchanting icon. */
+	enchant?: boolean;
+};
+
+/** What the request is for, as the inbox shows it: the item (or the enchant's recipe), its icon and the amount. */
+async function inboxItem(ctx: QueryCtx, r: Doc<"requests">): Promise<InboxItem | null> {
+	const quantity = r.ongoing || r.quantity <= 1 ? undefined : r.quantity;
+	// "20 Silk Cloth" for items, "Silk Bandage ×2" for crafts.
+	const prefix = r.kind === "item";
+	if (r.itemId !== undefined) {
+		const item = await ctx.db
+			.query("items")
+			.withIndex("by_itemId", (q) => q.eq("itemId", r.itemId as number))
+			.first();
+		if (item) return { name: item.name, quality: item.quality, icon: item.icon, quantity, prefix };
+	}
+	if (r.recipeId === undefined) return null;
+	const recipe = await ctx.db
+		.query("recipes")
+		.withIndex("by_recipeId", (q) => q.eq("recipeId", r.recipeId as number))
+		.first();
+	return recipe ? { name: recipe.name, quantity, prefix, enchant: true } : null;
+}
 
 /** The sidebar's count. */
 export const unread = query({
@@ -139,18 +216,23 @@ export const markAllRead = mutation({
 	args: {},
 	handler: async (ctx) => {
 		const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
-		if (!userId) return;
-		const now = Date.now();
-		const rows = await ctx.db
-			.query("notifications")
-			.withIndex("by_user_read", (q) => q.eq("userId", userId).eq("readAt", undefined))
-			.take(500);
-		for (const n of rows) await ctx.db.patch(n._id, { readAt: now });
+		if (userId) await markRead(ctx, userId);
 	},
 });
 
+/** Every unread notification of `userId`'s, read now. How many there were. */
+export async function markRead(ctx: MutationCtx, userId: Id<"users">) {
+	const now = Date.now();
+	const rows = await ctx.db
+		.query("notifications")
+		.withIndex("by_user_read", (q) => q.eq("userId", userId).eq("readAt", undefined))
+		.take(500);
+	for (const n of rows) await ctx.db.patch(n._id, { readAt: now });
+	return rows.length;
+}
+
 /**
- * For the Windows app (helper.takeToasts): recent ones meant for the
+ * For the desktop app (helper.takeToasts): recent ones meant for the
  * desktop that no app has shown yet, marked shown. With the app on two
  * computers, whichever asks first shows it. `optIn`: the opt-in kinds this
  * app shows (CHANNELS desktop "optIn"); older apps send none.

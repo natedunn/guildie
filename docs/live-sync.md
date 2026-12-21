@@ -1,9 +1,12 @@
 # Experimental sync without reloading
 
 The main Guildie addon exports complete character snapshots through a small amber
-square. The desktop app (Windows, macOS and Linux) captures and uploads those snapshots through the existing
-authenticated endpoint. Normal SavedVariables sync remains active. This feature
-is opt-in on both sides and does not provide server-side live health or location.
+square. The desktop app (Windows, macOS and Linux) captures and uploads those
+snapshots through the existing authenticated endpoint. Normal SavedVariables sync
+remains active. Both sides have to be on: the addon's setting (off at first) and
+the app's switch (on at first). The one live value the app sends on is the
+player's position, for the guild map (see "The guild map" below); health and the
+rest stay on the computer.
 
 ## Player controls
 
@@ -21,7 +24,7 @@ In WoW, open the Guildie window (minimap button or `/guildie`) → **Settings**:
   Mode). Export pauses while Edit Mode is open. Position is shared across
   layouts and saved on drag stop.
 
-App capture defaults on unless previously disabled. Manage **Experimental sync without reloading** in Settings → Addon; there is no tray toggle. The in-game export still defaults off. After enabling or disabling it, `/reload` saves the choice; the app reads the newest Forever account save and only starts capture when that setting is enabled. Missing or unreadable saves leave capture stopped. With multiple WoW accounts, the most recently saved account determines this preference.
+App capture defaults on unless previously disabled. Manage **Live sync without reloading** in Settings → Experimental; there is no tray toggle. The in-game export still defaults off. After enabling or disabling it, `/reload` saves the choice; the app reads the newest Forever account save and only starts capture when that setting is enabled. Missing or unreadable saves leave capture stopped. With multiple WoW accounts, the most recently saved account determines this preference.
 Signing out stops the helper, and signing in resumes it if the setting is enabled.
 Turning the app setting off or quitting stops capture. Turning export off in WoW
 hides the square immediately; `/reload` then tells the app to stop capture too. The app setting can stop capture immediately.
@@ -35,14 +38,41 @@ validates eight distinct packets, then captures only the square. It searches aga
 after moving/resizing/theme changes or interrupted visibility. It does not capture
 while another application is foreground. Captured images are never saved or uploaded.
 The helper has no network calls and never receives the account token. Only complete
-snapshots upload; live records are discarded after updating capture status.
+snapshots upload; live records only update capture status and the guild map's
+position.
 
 Status distinguishes waiting for WoW, searching, checking alignment, receiving,
 stale and failed, plus `permission` (macOS: Screen Recording not allowed) and
-`unsupported` (Linux: no X11 display to read). Receiving does not mean a snapshot has uploaded: check Last upload
+`unsupported` (Linux: no X11 display to read). Receiving does not mean
+a snapshot has uploaded: check Last upload
 and the log for `Uploaded live pixel snapshot`. Bulk throughput is unchanged from
 the pilot (~1.2 KB/sec); large snapshots can take minutes. Bank/recipe data still
 requires opening those windows. Returned GuildieData.lua still loads on reload.
+
+## The guild map
+
+The guild's Map page (`/g/<region>/<guild>/map`, members only) shows where
+players are. While capture is receiving, on any OS it runs on, the app takes the newest live record
+and, every 2 minutes, sends only the GUID, zone, subzone and map position to
+`POST /api/helper/location` (packages/sync `toLocation`, `Api.location`).
+Only a record from the last 30 seconds counts, so nothing is sent while WoW
+isn't in front, nor in the `permission` and `unsupported` states (nothing is
+read then). Turning capture on, on Windows, macOS or Linux, therefore also
+shares the position with the player's guild, unless they hide it. On macOS the
+Screen Recording permission is what lets the app read the square at all; it
+covers no more than that here, and images never leave the computer. The site keeps one row per character (`characterLocations`,
+convex/locations.ts), writes at most every 30 seconds per character, and shows
+it to the character's guild only. Players hide theirs under Settings →
+Account → Privacy, which also deletes what was stored.
+
+The addon's live record carries `worldMap`, `wx`, `wy`: the position on the
+continent's world map (or on an island zone's own map, like Zephras Isle),
+from `C_Map.GetWorldPosFromMapPos`/`GetMapPosFromWorldPos`; nothing in
+dungeons. The page has a tab per world map: Azeroth is the game's own map
+with the continents' maps (which have the zone borders) laid over it where
+the game places them, and Zephras Isle is its own map
+(apps/web/scripts/world-map-art.py, served from assets.guildie.club/maps/,
+credited on the page; placements in convex/shared/worldMap.ts).
 
 ## Per OS
 

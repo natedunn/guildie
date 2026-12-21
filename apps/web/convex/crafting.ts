@@ -2,14 +2,23 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type QueryCtx, query } from "./_generated/server";
-import { access, itemRow } from "./guilds";
+import { access, itemRow, pendingCharacter } from "./guilds";
 import { pickProfile } from "./helper";
 import { heldUnlearned, learners, recipeItem, recipeItemsFor } from "./recipeItems";
 import { activeIn, membership } from "./requests";
 import { vRegion } from "./schema";
 import { type ItemInfo, itemInfoFromTooltip, untradeable } from "./shared/itemInfo";
 import { type CrafterProfession, recipeState } from "./shared/recipeStatus";
-import { explain, judge, kindRank, suggest, upgradeRules, type VerdictKind } from "./shared/upgrades";
+import {
+	explain,
+	judge,
+	kindRank,
+	type Rules,
+	suggest,
+	upgradeRules,
+	type Verdict,
+	type VerdictKind,
+} from "./shared/upgrades";
 import { CLASS_TOKENS } from "./shared/weights";
 import { memberForUpgrades } from "./upgradeProfiles";
 
@@ -24,13 +33,37 @@ async function recipeRow(ctx: QueryCtx, recipeId: number) {
 		.unique();
 }
 
-/** A recipe as the UI shows it: what it makes and what it takes. */
-async function recipeView(ctx: QueryCtx, recipe: Doc<"recipes">, items: Map<number, Doc<"items"> | null>) {
-	const item = async (itemId: number) => {
-		if (!items.has(itemId)) items.set(itemId, await itemRow(ctx, itemId));
-		return items.get(itemId) ?? null;
-	};
-	const made = recipe.craftedItemId ? await item(recipe.craftedItemId) : null;
+/** Batch-fetch unique recipes in parallel. */
+async function loadRecipes(ctx: QueryCtx, recipeIds: Iterable<number>) {
+	const unique = [...new Set(recipeIds)];
+	const docs = await Promise.all(unique.map((id) => recipeRow(ctx, id)));
+	const map = new Map<number, Doc<"recipes"> | null>();
+	for (const [i, id] of unique.entries()) map.set(id, docs[i]);
+	return map;
+}
+
+/** Batch-fetch any items not already in `items` in parallel. */
+async function warmItems(ctx: QueryCtx, itemIds: Iterable<number>, items: Map<number, Doc<"items"> | null>) {
+	const missing = [...new Set(itemIds)].filter((id) => !items.has(id));
+	if (!missing.length) return;
+	const docs = await Promise.all(missing.map((id) => itemRow(ctx, id)));
+	for (const [i, id] of missing.entries()) items.set(id, docs[i]);
+}
+
+/** Collect every crafted + reagent item ID referenced by `recipes`. */
+function recipeItemIds(recipes: Iterable<Doc<"recipes"> | null | undefined>) {
+	const ids: number[] = [];
+	for (const r of recipes) {
+		if (!r) continue;
+		if (r.craftedItemId !== undefined) ids.push(r.craftedItemId);
+		for (const reg of r.reagents) ids.push(reg.itemId);
+	}
+	return ids;
+}
+
+/** A recipe as the UI shows it: what it makes and what it takes (synchronously when `items` is warmed). */
+function recipeViewFromCache(recipe: Doc<"recipes">, items: Map<number, Doc<"items"> | null>) {
+	const made = recipe.craftedItemId ? (items.get(recipe.craftedItemId) ?? null) : null;
 	return {
 		recipeId: recipe.recipeId,
 		name: recipe.name,
@@ -48,13 +81,17 @@ async function recipeView(ctx: QueryCtx, recipe: Doc<"recipes">, items: Map<numb
 					untradeable: untradeable(made.tooltip),
 				}
 			: null,
-		reagents: await Promise.all(
-			recipe.reagents.map(async (r) => {
-				const known = await item(r.itemId);
-				return { itemId: r.itemId, name: r.name, quantity: r.quantity, icon: known?.icon, quality: known?.quality };
-			}),
-		),
+		reagents: recipe.reagents.map((r) => {
+			const known = items.get(r.itemId) ?? null;
+			return { itemId: r.itemId, name: r.name, quantity: r.quantity, icon: known?.icon, quality: known?.quality };
+		}),
 	};
+}
+
+/** A recipe as the UI shows it: what it makes and what it takes. */
+async function recipeView(ctx: QueryCtx, recipe: Doc<"recipes">, items: Map<number, Doc<"items"> | null>) {
+	await warmItems(ctx, recipeItemIds([recipe]), items);
+	return recipeViewFromCache(recipe, items);
 }
 
 async function guildByKey(ctx: QueryCtx, region: Doc<"guilds">["region"], slug: string) {
@@ -72,32 +109,39 @@ export const characterProfessions = query({
 			.query("characters")
 			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
 			.first();
-		if (!character) return null;
-		const guild = await ctx.db.get(character.guildId);
-		if (!guild || !(await access(ctx, guild)).canView || character.hidden) return null;
+		if (character) {
+			const guild = await ctx.db.get(character.guildId);
+			if (!guild || !(await access(ctx, guild)).canView || character.hidden) return null;
+		}
+		// Not on Blizzard's roster yet: its player sees the game's (guilds.ts pendingCharacter).
+		const shown = character ?? (await pendingCharacter(ctx, region, slug))?.character;
+		if (!shown) return null;
 		const items = new Map<number, Doc<"items"> | null>();
-		const profile = await pickProfile(ctx, character);
-		return await Promise.all(
-			profile.professions.map(async (p) => {
-				const recipes = [];
-				for (const id of p.knownRecipes ?? []) {
-					const recipe = await recipeRow(ctx, id);
-					if (recipe) recipes.push(await recipeView(ctx, recipe, items));
-				}
-				recipes.sort((a, b) => a.name.localeCompare(b.name));
-				return {
-					id: p.id,
-					name: p.name,
-					skill: p.skill,
-					maxSkill: p.maxSkill,
-					secondary: p.secondary,
-					recipes,
-					/** Where the skill and the recipes came from (the game or Blizzard). */
-					source: profile.sources.professions,
-					recipesSource: p.recipesSource ?? { kind: "blizzard" as const, at: character.lastLoginAt },
-				};
-			}),
+		const profile = await pickProfile(ctx, shown);
+		const recipeMap = await loadRecipes(
+			ctx,
+			profile.professions.flatMap((p) => p.knownRecipes ?? []),
 		);
+		await warmItems(ctx, recipeItemIds(recipeMap.values()), items);
+		return profile.professions.map((p) => {
+			const recipes = [];
+			for (const id of p.knownRecipes ?? []) {
+				const recipe = recipeMap.get(id);
+				if (recipe) recipes.push(recipeViewFromCache(recipe, items));
+			}
+			recipes.sort((a, b) => a.name.localeCompare(b.name));
+			return {
+				id: p.id,
+				name: p.name,
+				skill: p.skill,
+				maxSkill: p.maxSkill,
+				secondary: p.secondary,
+				recipes,
+				/** Where the skill and the recipes came from (the game or Blizzard). */
+				source: profile.sources.professions,
+				recipesSource: p.recipesSource ?? { kind: "blizzard" as const, at: shown.lastLoginAt },
+			};
+		});
 	},
 });
 
@@ -117,13 +161,17 @@ export const guildCrafting = query({
 		const members = await roster(ctx, guild);
 		const professions = await professionsOf(ctx, members);
 		const crafters = crafterMap(members, professions);
-		const learn = await couldLearn(ctx, members, professions, allowed.isMember);
+		const [learn, recipeMap] = await Promise.all([
+			couldLearn(ctx, members, professions, allowed.isMember),
+			loadRecipes(ctx, crafters.keys()),
+		]);
 		const items = new Map<number, Doc<"items"> | null>();
+		await warmItems(ctx, recipeItemIds(recipeMap.values()), items);
 		const out = [];
 		for (const [recipeId, who] of crafters) {
-			const recipe = await recipeRow(ctx, recipeId);
+			const recipe = recipeMap.get(recipeId);
 			if (!recipe) continue;
-			out.push({ ...(await recipeView(ctx, recipe, items)), crafters: who, learners: learn.get(recipeId) ?? [] });
+			out.push({ ...recipeViewFromCache(recipe, items), crafters: who, learners: learn.get(recipeId) ?? [] });
 		}
 		return out.sort((a, b) => a.profession.localeCompare(b.profession) || a.name.localeCompare(b.name));
 	},
@@ -375,16 +423,39 @@ export const upgrades = query({
 		const learners = (recipeId: number) =>
 			(learn.get(recipeId) ?? []).map((l) => ({ ...l, mine: mineSlugs.has(l.slug) }));
 
+		// Batch-load all candidate recipes and their crafted items up front.
+		const candidateRecipeIds: number[] = [];
+		for (const [recipeId, crafters] of crafterList) {
+			const iCraft = crafters.some((c) => mineSlugs.has(c.slug));
+			if (iCraft || mine.length > 0) candidateRecipeIds.push(recipeId);
+		}
+		if (mine.length > 0) {
+			for (const recipeId of learn.keys()) {
+				if (!crafterList.has(recipeId)) candidateRecipeIds.push(recipeId);
+			}
+		}
+		const recipeMap = await loadRecipes(ctx, candidateRecipeIds);
 		const items = new Map<number, Doc<"items"> | null>();
-		const hits = [];
+		await warmItems(
+			ctx,
+			[...recipeMap.values()].flatMap((r) => (r?.craftedItemId !== undefined ? [r.craftedItemId] : [])),
+			items,
+		);
+		const pendingHits: {
+			recipe: Doc<"recipes">;
+			crafters: (Crafter & { mine: boolean })[];
+			for: (Help & { mine: boolean })[];
+			others: number;
+			requested: { name: string; classId: number }[];
+			learners: (CouldLearn & { mine: boolean })[];
+		}[] = [];
 		const now = Date.now() / 1000;
 		for (const [recipeId, crafters] of crafterList) {
 			const iCraft = crafters.some((c) => mineSlugs.has(c.slug));
 			// Only what the viewer is part of: for one of theirs, or by one of theirs.
 			if (!iCraft && mine.length === 0) continue;
-			const recipe = await recipeRow(ctx, recipeId);
+			const recipe = recipeMap.get(recipeId);
 			if (!recipe?.craftedItemId) continue;
-			if (!items.has(recipe.craftedItemId)) items.set(recipe.craftedItemId, await itemRow(ctx, recipe.craftedItemId));
 			const made = items.get(recipe.craftedItemId);
 			const info = made ? itemInfoFromTooltip(made.tooltip) : undefined;
 			if (!info) continue;
@@ -407,7 +478,7 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[f.member.classId],
+					spec: specLabel(rules, verdict, f.member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
@@ -431,15 +502,15 @@ export const upgrades = query({
 					level: member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+					spec: specLabel(rules, verdict, member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: false,
 				});
 			}
 			if (helps.length === 0) continue;
-			hits.push({
-				...(await recipeView(ctx, recipe, items)),
+			pendingHits.push({
+				recipe,
 				crafters: (bound ? crafters.filter((c) => helps.some((h) => h.slug === c.slug)) : crafters).map((c) => ({
 					...c,
 					mine: mineSlugs.has(c.slug),
@@ -457,9 +528,8 @@ export const upgrades = query({
 		for (const [recipeId, who] of learn) {
 			if (mine.length === 0) break;
 			if (crafterList.has(recipeId)) continue;
-			const recipe = await recipeRow(ctx, recipeId);
+			const recipe = recipeMap.get(recipeId);
 			if (!recipe?.craftedItemId) continue;
-			if (!items.has(recipe.craftedItemId)) items.set(recipe.craftedItemId, await itemRow(ctx, recipe.craftedItemId));
 			const made = items.get(recipe.craftedItemId);
 			const info = made ? itemInfoFromTooltip(made.tooltip) : undefined;
 			if (!info) continue;
@@ -479,15 +549,15 @@ export const upgrades = query({
 					level: f.member.level,
 					kind: verdict.kind,
 					gain: verdict.gain,
-					spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[f.member.classId],
+					spec: specLabel(rules, verdict, f.member),
 					at: verdict.at,
 					why: explain(info, verdict, f.worn, rules),
 					mine: true,
 				});
 			}
 			if (helps.length === 0) continue;
-			hits.push({
-				...(await recipeView(ctx, recipe, items)),
+			pendingHits.push({
+				recipe,
 				crafters: [] as (Crafter & { mine: boolean })[],
 				for: helps,
 				others: 0,
@@ -495,6 +565,11 @@ export const upgrades = query({
 				learners: learners(recipeId).filter((l) => !bound || helps.some((h) => h.slug === l.slug)),
 			});
 		}
+		await warmItems(ctx, recipeItemIds(pendingHits.map((h) => h.recipe)), items);
+		const hits = pendingHits.map(({ recipe, ...rest }) => ({
+			...recipeViewFromCache(recipe, items),
+			...rest,
+		}));
 		// Best verdict first, then ones someone can make now, then the viewer's own, then how many it helps.
 		const best = (h: { for: Help[] }) => Math.min(...h.for.map((x) => kindRank(x.kind)));
 		const nobody = (h: { crafters: unknown[] }) => (h.crafters.length ? 0 : 1);
@@ -568,7 +643,7 @@ export const upgradeRecipients = query({
 				level: member.level,
 				kind: verdict.kind,
 				gain: verdict.gain,
-				spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+				spec: specLabel(rules, verdict, member),
 				at: verdict.at,
 				why: explain(info, verdict, f.worn, rules),
 				mine: false,
@@ -576,6 +651,15 @@ export const upgradeRecipients = query({
 		});
 	},
 });
+
+/**
+ * The spec a verdict is for: "Shadow Magic · off spec" for their other
+ * talent build (dual spec), just the tree for a second tree of one build.
+ */
+function specLabel(rules: Rules, verdict: Verdict, member: { classId: number; offSpec?: true }) {
+	const name = rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId];
+	return verdict.second && member.offSpec ? `${name} · off spec` : name;
+}
 
 /** A character an item would help, and why. */
 type Help = {
@@ -643,7 +727,9 @@ async function upgradesFor(
 			level: member.level,
 			kind: verdict.kind,
 			gain: verdict.gain,
+			// The pill says "Off-spec upgrade", so the spec is just its name.
 			spec: rules.specs[verdict.spec]?.name ?? CLASS_TOKENS[member.classId],
+			...(verdict.second && member.offSpec ? { offSpec: true as const } : {}),
 			at: verdict.at,
 			why: explain(info, verdict, f.worn, rules),
 		};

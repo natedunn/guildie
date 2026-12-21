@@ -12,8 +12,9 @@ import { CLASS_TOKENS, DEFAULT_TREE, SPECS, STAT_POINTS, THRESHOLDS, type Weight
 //    they already wear it and it's Unique. (Activity and "is it me" are the
 //    callers' part.)
 // 2. Spec: the tree with the most points (ties and characters with fewer than
-//    `minSpecPoints`: the class's DEFAULT_TREE); a second spec is another tree
-//    with `minSpecPoints` or more. Score = Σ weight × stat + armor and weapon
+//    `minSpecPoints`: the class's DEFAULT_TREE) of their main build; the
+//    second spec is their other build's (dual spec, `buildsOf`), or without
+//    one another tree of the main build with `minSpecPoints` or more. Score = Σ weight × stat + armor and weapon
 //    DPS terms. An item whose stats are of little use to a spec doesn't suit it.
 // 3. Compared with what they wear where it would go: the weaker ring or
 //    trinket, main hand plus off hand for a two-hander, and so on.
@@ -92,6 +93,8 @@ export type UpgradeMember = {
 	slots: Record<number, number>;
 	/** The same for the second spec. */
 	slots2?: Record<number, number>;
+	/** The second spec is their other talent build (dual spec), not another tree of this one. */
+	offSpec?: true;
 	/**
 	 * Inventory slot -> the main spec's priority stats on what they wear there
 	 * (keyValue; zeros and unknown items left out): an item with less of one
@@ -106,6 +109,11 @@ export type UpgradeMember = {
 	 * Older GuildieData.lua files: rings, trinkets and weapons only.
 	 */
 	worn?: number[];
+	/**
+	 * Unique-Equipped category (ItemInfo.limit) -> the slot with the one they
+	 * wear: another of it means giving that one up.
+	 */
+	limits?: Record<string, number>;
 	/**
 	 * The player's preferred body armor type (armor subclass, cloth 1 ... plate 4):
 	 * other types count less, or (strict) aren't suggested. Replaces "the best
@@ -218,6 +226,25 @@ export function specsOf(classId: number, trees: Tree[] | undefined) {
 		/** The main spec has the points (not just the class's DEFAULT_TREE for want of talents). */
 		talented: most >= THRESHOLDS.minSpecPoints,
 	};
+}
+
+/** One of a character's talent builds (profile.ts talentGroups). */
+export type Build = { group: number; active: boolean; trees: Tree[] };
+
+/**
+ * A character's main and off build (dual spec): the player's `mainSpec`
+ * (a talent group), else group 1, the game's primary. A build without points
+ * doesn't count, so a second group nobody filled in isn't an off spec.
+ */
+export function buildsOf<B extends Build>(
+	groups: B[] | undefined,
+	mainSpec: number | undefined,
+): { main?: B; off?: B } {
+	if (!groups?.length) return {};
+	const filled = groups.filter((g) => g.trees.some((t) => t.points > 0));
+	if (filled.length < 2) return { main: filled[0] ?? groups.find((g) => g.active) ?? groups[0] };
+	const main = filled.find((g) => g.group === mainSpec) ?? filled.find((g) => g.group === 1) ?? filled[0];
+	return { main, off: filled.find((g) => g !== main) };
 }
 
 // ---- Stat priority (shared/statPriority.ts) ------------------------------------------
@@ -403,8 +430,33 @@ export function validStats(stats: unknown): string[] | undefined {
  * - another tree: that tree, with the talents' tree as the second spec when
  *   it has the points;
  * - nothing: their talents (specsOf).
+ *
+ * `off`: their other build (dual spec, buildsOf) with its own choice. When it
+ * has the points, its spec is the second spec instead of another tree of
+ * the main build (none when both come out the same).
  */
-export function specsFor(classId: number, trees: Tree[] | undefined, choice: StatChoice | undefined, rules: Rules) {
+export function specsFor(
+	classId: number,
+	trees: Tree[] | undefined,
+	choice: StatChoice | undefined,
+	rules: Rules,
+	off?: { trees: Tree[]; choice?: StatChoice },
+) {
+	const main = oneBuild(classId, trees, choice, rules);
+	if (!main || !off) return main;
+	const other = specsOf(classId, off.trees);
+	if (!other?.talented) return main;
+	// The same tree without stats of its own: the main spec's choice covers it.
+	if (other.spec === specsOf(classId, trees)?.spec && !validStats(off.choice?.stats)) {
+		return { spec: main.spec, spec2: undefined };
+	}
+	const spec2 = oneBuild(classId, off.trees, off.choice, rules)?.spec;
+	if (!spec2 || spec2 === main.spec) return { spec: main.spec, spec2: undefined };
+	return { spec: main.spec, spec2, offBuild: true as const };
+}
+
+/** specsFor for one build. */
+function oneBuild(classId: number, trees: Tree[] | undefined, choice: StatChoice | undefined, rules: Rules) {
 	const talents = specsOf(classId, trees);
 	if (!talents) return undefined;
 	const own = validStats(choice?.stats);
@@ -672,8 +724,28 @@ export function usableAt(
 	return at <= m.level + rules.levelsAhead ? Math.max(at, 1) : undefined;
 }
 
-/** What the item would replace: its score and which slots. */
-export function baseline(item: ItemInfo, slots: Record<number, number>, th: boolean | undefined, offHand: boolean) {
+/**
+ * What the item would replace: its score and which slots. With one of its
+ * Unique-Equipped category worn (`limits`), that one has to go: in a slot the
+ * item can take, it's what the item replaces; elsewhere, it goes too.
+ */
+export function baseline(
+	item: ItemInfo,
+	slots: Record<number, number>,
+	th: boolean | undefined,
+	offHand: boolean,
+	limits?: Record<string, number>,
+) {
+	const shared = item.limit !== undefined ? limits?.[item.limit] : undefined;
+	if (shared === undefined) return ownBaseline(item, slots, th, offHand);
+	if (SLOTS_BY_INV_TYPE[item.invType].includes(shared) && item.invType !== "2HWEAPON")
+		return { base: slots[shared] ?? 0, against: [shared] };
+	const own = ownBaseline(item, slots, th, offHand);
+	if (own.against.includes(shared)) return own;
+	return { base: own.base + (slots[shared] ?? 0), against: [...own.against, shared] };
+}
+
+function ownBaseline(item: ItemInfo, slots: Record<number, number>, th: boolean | undefined, offHand: boolean) {
 	const at = (s: number) => slots[s] ?? 0;
 	switch (item.invType) {
 		case "FINGER":
@@ -708,7 +780,7 @@ function gainFor(item: ItemInfo, m: UpgradeMember, specKey: string, slots: Recor
 	for (const offHand of options) {
 		const s = scoreItem(item, spec.w, m.level, cls, rules, offHand, m);
 		if (!suits({ ...s, stat: fitOf(item, spec, rules, s.stat) }, rules)) continue;
-		const { base, against } = baseline(item, slots, m.th, offHand);
+		const { base, against } = baseline(item, slots, m.th, offHand, m.limits);
 		const gain = (s.score - base) / Math.max(base, rules.minBase);
 		const empty = against.every((slot) => slots[slot] === undefined);
 		if (!best || gain > best.gain) best = { gain, net: s.score - base, against, off: s.off, empty };
@@ -934,6 +1006,16 @@ export function wornKeys(items: WornItem[], stats: string[] | undefined) {
 	return keys;
 }
 
+/** Where the items of a Unique-Equipped category they wear are (UpgradeMember.limits). */
+export function wornLimits(items: WornItem[]) {
+	const limits: Record<string, number> = {};
+	for (const { slot, info } of items) {
+		const n = SLOT_NUMBERS[slot];
+		if (info?.limit && n) limits[info.limit] = n;
+	}
+	return limits;
+}
+
 /** A guild member's compact profile for upgrade checks, or undefined if nothing's known (no gear read). */
 export function upgradeMember(
 	c: {
@@ -941,10 +1023,14 @@ export function upgradeMember(
 		classId: number;
 		level: number;
 		seenMs: number;
+		/** The main build's trees (buildsOf). */
 		talentTrees: Tree[] | undefined;
 		equipment: WornItem[] | undefined;
 		/** The player's stat priority choice, if any (specsFor). */
 		statPriority?: StatChoice;
+		/** Their other build (dual spec) and its stat priority choice, if any. */
+		offTalentTrees?: Tree[];
+		offStatPriority?: StatChoice;
 		/** The player's preferred armor and weapon types, if any (gearPrefs). */
 		gearPreference?: GearChoice;
 		/** Item ids the player removed from their suggestions. */
@@ -953,24 +1039,33 @@ export function upgradeMember(
 	rules: Rules,
 ): UpgradeMember | undefined {
 	if (!c.equipment) return undefined;
-	const specs = specsFor(c.classId, c.talentTrees, c.statPriority, rules);
+	const specs = specsFor(
+		c.classId,
+		c.talentTrees,
+		c.statPriority,
+		rules,
+		c.offTalentTrees && { trees: c.offTalentTrees, choice: c.offStatPriority },
+	);
 	const prefs = gearPrefs(c.classId, c.gearPreference, rules);
 	if (!specs) return undefined;
 	const main = c.equipment.find((i) => i.slot === "MAIN_HAND");
 	const worn = [...new Set(c.equipment.filter((i) => SLOT_NUMBERS[i.slot]).map((i) => i.itemId))];
 	const keys = wornKeys(c.equipment, rules.specs[specs.spec]?.stats);
+	const limits = wornLimits(c.equipment);
 	return {
 		name: c.name,
 		classId: c.classId,
 		level: c.level,
 		spec: specs.spec,
 		...(specs.spec2 ? { spec2: specs.spec2 } : {}),
+		...(specs.spec2 && "offBuild" in specs ? { offSpec: true as const } : {}),
 		seen: Math.floor(c.seenMs / 1000),
 		...prefs,
 		slots: wornScores(c.equipment, c.level, c.classId, specs.spec, rules, prefs),
 		...(specs.spec2 ? { slots2: wornScores(c.equipment, c.level, c.classId, specs.spec2, rules, prefs) } : {}),
 		...(main?.info?.invType === "2HWEAPON" ? { th: true } : {}),
 		...(worn.length ? { worn } : {}),
+		...(Object.keys(limits).length ? { limits } : {}),
 		...(Object.keys(keys).length ? { keys } : {}),
 		...(c.dismissed?.length ? { dismissed: c.dismissed } : {}),
 	};
@@ -1040,8 +1135,8 @@ export function explain(item: ItemInfo, verdict: Verdict, worn: WornItem[], rule
 	const over = replaced.length
 		? ` over ${replaced.map((i) => i.name).join(" and ")}${unknown ? " (estimated)" : ""}`
 		: " (nothing worn there)";
+	// The spec (and "off spec") is the callers' label (crafting.ts specLabel).
 	const notes = [
-		verdict.second ? rules.specs[verdict.spec]?.name : undefined,
 		verdict.off !== undefined ? `${ARMOR_TYPE_NAMES[verdict.off] ?? "armor"} isn't their armor type` : undefined,
 	].filter(Boolean);
 	return `${what}${over}${notes.length ? `; ${notes.join(", ")}` : ""}`;

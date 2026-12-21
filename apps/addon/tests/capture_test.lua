@@ -35,6 +35,7 @@ local function lich(overrides)
         level = 23,
         xp = 1200,
         xpMax = 15000,
+        money = 123456,
         guild = { name = "Unbound", rank = "Member", rankIndex = 5 },
         average = 21.47,
         gear = {
@@ -88,6 +89,7 @@ test("captures level, XP, guild, gear and professions on login", function()
     eq(c.level, 23, "level")
     eq(c.xp, 1200, "xp")
     eq(c.xpMax, 15000, "xpMax")
+    eq(c.money, 123456, "money")
     eq(c.classToken, "PRIEST")
     eq(c.raceToken, "NightElf")
     eq(c.capturedAt, state.time, "capturedAt")
@@ -315,6 +317,43 @@ test("a version 1 saved character upgrades and keeps its talents", function()
     eq(#c.equipment.items, 2)
 end)
 
+--- A talents API with one talent in the given group's build (C_Traits, as Forever has).
+local function stubTalents(group, id)
+    _G.C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+    _G.C_SpecializationInfo = { GetActiveSpecGroup = function() return group end }
+    _G.C_Traits = {
+        GetConfigInfo = function() return { treeIDs = { 1 } } end,
+        GetTreeNodes = function() return { 10 } end,
+        GetNodeInfo = function() return { currentRank = 2, activeEntry = { entryID = 20 } } end,
+        GetEntryInfo = function() return { definitionID = id } end,
+        GetDefinitionInfo = function() return nil end,
+    }
+end
+
+test("talents say which build (dual spec) they're from", function()
+    local state = lich()
+    wow.load(state)
+    stubTalents(2, 135379)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135379)
+    eq(c.talentGroup, 2, "the active group")
+    -- Swapping back: read again, now group 1's build.
+    stubTalents(1, 135380)
+    wow.fire("ACTIVE_TALENT_GROUP_CHANGED")
+    c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135380)
+    eq(c.talentGroup, 1)
+    -- A failed read keeps the last build and its group.
+    _G.C_Traits = nil
+    _G.C_SpecializationInfo = { GetActiveSpecGroup = function() return 2 end }
+    wow.fire("PLAYER_LEVEL_UP")
+    c = payload(state.db).characters[1]
+    eq(c.talents[1].id, 135380, "kept")
+    eq(c.talentGroup, 1, "with its group")
+    _G.C_ClassTalents, _G.C_SpecializationInfo = nil, nil
+end)
+
 test("logout saves at once; unknown events don't break loading", function()
     local state = lich({ unknownEvents = { CRAFT_SHOW = true, CRAFT_UPDATE = true, TRADE_SKILL_LIST_UPDATE = true } })
     wow.load(state)
@@ -326,6 +365,8 @@ end)
 test("events in a burst read once", function()
     local state = lich()
     wow.load(state)
+    -- Sharing with guildmates (Peers.lua) waits on its own timer.
+    state.db.settings = { shareInGame = false }
     local timers = {}
     _G.C_Timer = { After = function(_, fn) table.insert(timers, fn) end }
     wow.fire("PLAYER_EQUIPMENT_CHANGED")
@@ -406,6 +447,139 @@ test("addons: loaded ones only, plain titles, no Blizzard_; only the latest char
     eq(addons.list[1].curse, nil, "an unfilled packager token isn't an ID")
     eq(addons.list[1].notes, "Damage meter", "no project: the .toc's notes, without color codes")
     eq(byGuid["Player-4904-00000001"].addons, nil, "an older character's list is dropped")
+end)
+
+test("keybinds: every bound key, with what bar buttons hold", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W", "UP" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+            { "ACTIONBUTTON2", "BINDING_HEADER_ACTIONBAR", "SHIFT-F" },
+            { "ACTIONBUTTON3", "BINDING_HEADER_ACTIONBAR", "CTRL-F" },
+            { "MULTIACTIONBAR1BUTTON1", "BINDING_HEADER_ACTIONBAR", "F" },
+            { "SHAPESHIFTBUTTON1", "BINDING_HEADER_ACTIONBAR", "ALT-1" },
+            { "TOGGLEBACKPACK", "BINDING_HEADER_INTERFACE" },
+        },
+        actions = {
+            [1] = { "spell", 585, 135924 },
+            [2] = { "macro", 3, "Interface\\Icons\\INV_Misc_QuestionMark", "|cffffffffHeal|r" },
+            [61] = { "item", 6948, 134414 },
+        },
+        spells = { [585] = "Smite", [1234] = "Shadowform" },
+        forms = { [1] = { 136200, false, true, 1234 } },
+    })
+    _G.BINDING_NAME_MOVEFORWARD = "Move Forward"
+    _G.BINDING_HEADER_MOVEMENT = "Movement Keys"
+    wow.load(state)
+    _G.ActionButton2 = { action = 2 }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local c = payload(state.db).characters[1]
+    local binds = c.keybinds
+    eq(binds.capturedAt, state.time, "capturedAt")
+    eq(binds.set, 1, "account-wide set")
+    eq(#binds.list, 7, "each key once, unbound commands left out")
+    local byKey = {}
+    for _, b in ipairs(binds.list) do byKey[b.key] = b end
+    eq(byKey.W.label, "Move Forward", "the game's name for the command")
+    eq(byKey.UP.command, "MOVEFORWARD", "second key too")
+    eq(byKey.W.category, "Movement Keys", "category header")
+    eq(byKey.W.action, nil, "not a button")
+    eq(byKey["1"].action.name, "Smite")
+    eq(byKey["1"].action.icon, "135924", "file id icon")
+    eq(byKey["SHIFT-F"].action.type, "macro")
+    eq(byKey["SHIFT-F"].action.name, "Heal", "macro name without color codes")
+    eq(byKey["SHIFT-F"].action.icon, "inv_misc_questionmark", "texture path to its file name")
+    eq(byKey["CTRL-F"].action, nil, "an empty slot")
+    eq(byKey.F.action.type, "item", "bottom left bar starts at slot 61")
+    eq(byKey.F.action.id, 6948)
+    eq(byKey["ALT-1"].action.name, "Shadowform", "stance")
+    _G.ActionButton2 = nil
+end)
+
+test("keybinds: logout with empty action slots keeps the last good read, including changes made during play", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+            { "SHAPESHIFTBUTTON1", "BINDING_HEADER_ACTIONBAR", "ALT-1" },
+        },
+        actions = { [1] = { "spell", 585, 135924 } },
+        spells = { [585] = "Smite", [139] = "Renew", [1234] = "Shadowform" },
+        forms = { [1] = { 136200, false, true, 1234 } },
+    })
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    -- Drag a new spell onto slot 1 and rebind a key during play.
+    state.time = state.time + 30
+    state.actions = { [1] = { "spell", 139, 135953 } }
+    state.bindings[1] = { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "E" }
+    wow.fire("ACTIONBAR_SLOT_CHANGED")
+    local updatedAt = state.time
+    -- On logout, action bar slots clear while bindings (and even stance info) still answer.
+    state.time = state.time + 60
+    state.actions = {}
+    wow.fire("PLAYER_LOGOUT")
+    local binds = payload(state.db).characters[1].keybinds
+    eq(binds.capturedAt, updatedAt, "keeps the last good read's timestamp")
+    local byKey = {}
+    for _, b in ipairs(binds.list) do byKey[b.key] = b end
+    eq(byKey["1"].action.name, "Renew", "gameplay bar change survived empty logout")
+    eq(byKey.E.command, "MOVEFORWARD", "gameplay keybind change survived empty logout")
+    -- Even when every action (including stance) clears on logout, the good read stays.
+    state.time = state.time + 10
+    state.forms = {}
+    wow.fire("PLAYER_LOGOUT")
+    eq(payload(state.db).characters[1].keybinds.capturedAt, updatedAt)
+end)
+
+test("gold: logout's 0 never replaces the last read, including changes made during play", function()
+    local state = lich()
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(payload(state.db).characters[1].moneyAt, state.time, "read time")
+    -- A sale right before logging out: read at once, not a second later.
+    state.time = state.time + 60
+    state.money = 200000
+    local soldAt = state.time
+    _G.C_Timer = { After = function() end }
+    wow.fire("PLAYER_MONEY")
+    state.time = state.time + 1
+    state.money = 0
+    wow.fire("PLAYER_LOGOUT")
+    local c = payload(state.db).characters[1]
+    eq(c.money, 200000, "money")
+    eq(c.moneyAt, soldAt, "keeps the read's own time")
+    eq(c.capturedAt, state.time, "the rest is still read at logout")
+end)
+
+test("gold: spending everything is a real 0; a first read at logout sends none", function()
+    local state = lich()
+    wow.load(state)
+    wow.fire("PLAYER_LOGOUT")
+    eq(payload(state.db).characters[1].money, nil, "never read")
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    state.money = 0
+    wow.fire("PLAYER_MONEY")
+    wow.fire("PLAYER_LOGOUT")
+    local c = payload(state.db).characters[1]
+    eq(c.money, 0, "spent")
+    eq(c.moneyAt, state.time)
+end)
+
+test("keybinds: a character with no actions yet still uploads its bound keys", function()
+    local state = lich({
+        bindings = {
+            { "MOVEFORWARD", "BINDING_HEADER_MOVEMENT", "W" },
+            { "ACTIONBUTTON1", "BINDING_HEADER_ACTIONBAR", "1" },
+        },
+        actions = {},
+    })
+    wow.load(state)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    local binds = payload(state.db).characters[1].keybinds
+    eq(#binds.list, 2)
+    eq(binds.list[2].action, nil)
 end)
 
 test("addons: a client that can't list them keeps the last list", function()

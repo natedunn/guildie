@@ -47,6 +47,22 @@ function S.talentRanks(talents)
     return table.concat(parts, ",")
 end
 
+--- What Guildie has for the build (dual spec) the game is in: the same
+--- group's, else one with the same talents (an older save without its
+--- group), else the active one. A swap alone isn't a change.
+function S.buildFor(me, talents)
+    local builds = talents.builds
+    if type(builds) ~= "table" then return talents end
+    for _, b in ipairs(builds) do
+        if me.talentGroup and b.group == me.talentGroup then return b end
+    end
+    local ranks = S.talentRanks(me.talents)
+    for _, b in ipairs(builds) do
+        if b.ranks and b.ranks == ranks then return b end
+    end
+    return talents
+end
+
 local function inventoryKey(items)
     local parts = {}
     for _, item in ipairs(items or {}) do parts[#parts + 1] = item.id .. ":" .. item.count end
@@ -91,7 +107,7 @@ function S.compare(me, entry)
 
     -- Talents: an empty read is more likely the game not answering than a
     -- reset, so it says nothing.
-    local talents = entry.talents or {}
+    local talents = S.buildFor(me, entry.talents or {})
     local points = ns.points(me)
     if points > 0 then
         local total = talents.total or 0
@@ -176,6 +192,7 @@ end
 --- Where this character stands: { state, changes, entry }. States: "nodata"
 --- (no GuildieData yet), "unknown" (Guildie has no entry for it), "current",
 --- "behind" (changes listed), "unverified" (old or incomplete comparison).
+--- An entry with `pending` isn't on Blizzard's guild roster yet (S.summary says so).
 function S.check(me, data, guid, name)
     if type(data) ~= "table" or not data.generatedAt then return { state = "nodata", changes = {} } end
     local entry = S.find(data, guid, name)
@@ -238,9 +255,14 @@ function S.summary(result, health, dirty)
             body = "Open the Guildie app and sign in, then reload to load your guild's data." }
     elseif result.state == "unknown" then
         return { tone = "info", title = "Not on Guildie yet",
-            body = "Claim this character on guildie.club with the Guildie app running. It shows here after your next reload." }
+            body = "Add it in the Guildie app: Settings, then Refresh my characters. It shows here after your next reload." }
     end
     if problem then return { tone = "problem", title = problem.title, body = problem.body, reload = true } end
+    -- Synced, but Blizzard's guild roster doesn't list it yet: the site waits for that.
+    if result.entry and result.entry.pending then
+        return { tone = "wait", title = "Waiting for Blizzard",
+            body = "Guildie has this character. It joins your guild's roster once Blizzard lists it there, which can take a while. Reload after that to finish." }
+    end
     if result.state == "current" then
         return { tone = "ok", title = "Up to date",
             body = live and "Guildie matches your character. Live sync sends new changes as you play."

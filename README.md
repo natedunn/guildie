@@ -9,7 +9,7 @@ professions and recipes, and in game, which guildmates an item would help.
   as they arrive, or for a craft), and who's on which dungeon quest. Your own bags,
   banks and quest logs in one place. Sign in with Battle.net and claim your
   characters.
-- **The Windows app** ([download](https://github.com/natedunn/guildie/releases/latest)):
+- **The desktop app** ([download](https://github.com/natedunn/guildie/releases/latest)):
   the site in its own window. It installs and updates the addon, uploads what
   the addon saves, so your character shows up after a `/reload` instead of
   after Blizzard catches up, and updates itself.
@@ -28,13 +28,13 @@ Open source and built by guild members. Want to help?
 | Folder          | What                                                                    |
 | --------------- | ----------------------------------------------------------------------- |
 | `apps/web`      | The site: TanStack Start + Convex, on Cloudflare Workers                |
-| `apps/desktop`  | The Windows app (Electron)                                              |
+| `apps/desktop`  | The desktop app (Electron)                                              |
 | `apps/addon`    | The in-game addon (Lua), shipped inside the app                         |
 | `packages/sync` | The app's uploader: reads the addon's saved data, writes its guild data |
 | `apps/gateway`  | OAuth callback gateway Worker                                           |
 | `docs/`         | How it works and how it's run                                           |
 
-`apps/helper`, the old tray-only uploader, is retired; the Windows app
+`apps/helper`, the old tray-only uploader, is retired; the desktop app
 replaces it.
 
 ## Stack
@@ -44,7 +44,7 @@ replaces it.
 - [Convex Auth v2](https://auth-v2.previews.convex.dev) (2.0, patched) with Battle.net sign-in
 - Cloudflare Workers, with a preview per branch
 - [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com), Tailwind v4
-- Electron for the Windows app, Lua 5.1 for the addon
+- Electron for the desktop app, Lua 5.1 for the addon
 
 ## Run it
 

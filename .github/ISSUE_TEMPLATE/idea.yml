@@ -23,7 +23,7 @@ body:
       multiple: true
       options:
         - Website
-        - Windows app
+        - Desktop app
         - Addon (in game)
         - Not sure
   - type: textarea

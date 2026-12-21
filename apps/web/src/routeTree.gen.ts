@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AddonRouteImport } from './routes/addon'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AuctionHouseRouteImport } from './routes/auction-house'
 import { Route as DataRouteImport } from './routes/data'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as InventoryRouteImport } from './routes/inventory'
@@ -25,14 +26,20 @@ import { Route as AuthRefreshRouteImport } from './routes/auth/refresh'
 import { Route as AuthSigninRouteImport } from './routes/auth/signin'
 import { Route as AuthSignoutRouteImport } from './routes/auth/signout'
 import { Route as ClaimCallbackRouteImport } from './routes/claim/callback'
+import { Route as ClaimRefreshRouteImport } from './routes/claim/refresh'
 import { Route as ConnectAiRouteImport } from './routes/connect/ai'
 import { Route as DesktopSessionRouteImport } from './routes/desktop/session'
 import { Route as HelperConnectRouteImport } from './routes/helper/connect'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAddonRouteImport } from './routes/settings/addon'
+import { Route as SettingsAiRouteImport } from './routes/settings/ai'
 import { Route as SettingsAppRouteImport } from './routes/settings/app'
+import { Route as SettingsDataRouteImport } from './routes/settings/data'
+import { Route as SettingsExperimentalRouteImport } from './routes/settings/experimental'
 import { Route as SettingsGuildsRouteImport } from './routes/settings/guilds'
+import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy'
 import { Route as ApiHelperGuildDataRouteImport } from './routes/api/helper/guild-data'
+import { Route as ApiHelperLocationRouteImport } from './routes/api/helper/location'
 import { Route as ApiHelperMeRouteImport } from './routes/api/helper/me'
 import { Route as ApiHelperNotificationsRouteImport } from './routes/api/helper/notifications'
 import { Route as ApiHelperPairRouteImport } from './routes/api/helper/pair'
@@ -41,10 +48,14 @@ import { Route as ApiHelperSnapshotRouteImport } from './routes/api/helper/snaps
 import { Route as CRegionSlugRouteImport } from './routes/c/$region/$slug'
 import { Route as GRegionSlugRouteImport } from './routes/g/$region/$slug'
 import { Route as SettingsAppChangelogRouteImport } from './routes/settings/app_.changelog'
+import { Route as ApiHelperBackupDownloadRouteImport } from './routes/api/helper/backup/download'
+import { Route as ApiHelperBackupFinishRouteImport } from './routes/api/helper/backup/finish'
+import { Route as ApiHelperBackupStartRouteImport } from './routes/api/helper/backup/start'
 import { Route as ApiHelperPairPollRouteImport } from './routes/api/helper/pair/poll'
 import { Route as CRegionSlugIndexRouteImport } from './routes/c/$region/$slug/index'
 import { Route as CRegionSlugAddonsRouteImport } from './routes/c/$region/$slug/addons'
 import { Route as CRegionSlugInventoryRouteImport } from './routes/c/$region/$slug/inventory'
+import { Route as CRegionSlugKeybindsRouteImport } from './routes/c/$region/$slug/keybinds'
 import { Route as CRegionSlugPreferencesRouteImport } from './routes/c/$region/$slug/preferences'
 import { Route as CRegionSlugProfessionsRouteImport } from './routes/c/$region/$slug/professions'
 import { Route as CRegionSlugTalentsRouteImport } from './routes/c/$region/$slug/talents'
@@ -53,6 +64,7 @@ import { Route as GRegionSlugAddonsRouteImport } from './routes/g/$region/$slug/
 import { Route as GRegionSlugCraftingRouteImport } from './routes/g/$region/$slug/crafting'
 import { Route as GRegionSlugFeedRouteImport } from './routes/g/$region/$slug/feed'
 import { Route as GRegionSlugGearRouteImport } from './routes/g/$region/$slug/gear'
+import { Route as GRegionSlugMapRouteImport } from './routes/g/$region/$slug/map'
 import { Route as GRegionSlugRequestsRouteImport } from './routes/g/$region/$slug/requests'
 import { Route as GRegionSlugDungeonsIndexRouteImport } from './routes/g/$region/$slug/dungeons.index'
 import { Route as GRegionSlugDungeonsDungeonRouteImport } from './routes/g/$region/$slug/dungeons.$dungeon'
@@ -70,6 +82,11 @@ const AddonRoute = AddonRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuctionHouseRoute = AuctionHouseRouteImport.update({
+  id: '/auction-house',
+  path: '/auction-house',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DataRoute = DataRouteImport.update({
@@ -137,6 +154,11 @@ const ClaimCallbackRoute = ClaimCallbackRouteImport.update({
   path: '/claim/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClaimRefreshRoute = ClaimRefreshRouteImport.update({
+  id: '/claim/refresh',
+  path: '/claim/refresh',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConnectAiRoute = ConnectAiRouteImport.update({
   id: '/connect/ai',
   path: '/connect/ai',
@@ -162,9 +184,24 @@ const SettingsAddonRoute = SettingsAddonRouteImport.update({
   path: '/addon',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAiRoute = SettingsAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsAppRoute = SettingsAppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsDataRoute = SettingsDataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsExperimentalRoute = SettingsExperimentalRouteImport.update({
+  id: '/experimental',
+  path: '/experimental',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsGuildsRoute = SettingsGuildsRouteImport.update({
@@ -172,9 +209,19 @@ const SettingsGuildsRoute = SettingsGuildsRouteImport.update({
   path: '/guilds',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsPrivacyRoute = SettingsPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const ApiHelperGuildDataRoute = ApiHelperGuildDataRouteImport.update({
   id: '/api/helper/guild-data',
   path: '/api/helper/guild-data',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHelperLocationRoute = ApiHelperLocationRouteImport.update({
+  id: '/api/helper/location',
+  path: '/api/helper/location',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHelperMeRoute = ApiHelperMeRouteImport.update({
@@ -217,6 +264,21 @@ const SettingsAppChangelogRoute = SettingsAppChangelogRouteImport.update({
   path: '/app/changelog',
   getParentRoute: () => SettingsRoute,
 } as any)
+const ApiHelperBackupDownloadRoute = ApiHelperBackupDownloadRouteImport.update({
+  id: '/api/helper/backup/download',
+  path: '/api/helper/backup/download',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHelperBackupFinishRoute = ApiHelperBackupFinishRouteImport.update({
+  id: '/api/helper/backup/finish',
+  path: '/api/helper/backup/finish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHelperBackupStartRoute = ApiHelperBackupStartRouteImport.update({
+  id: '/api/helper/backup/start',
+  path: '/api/helper/backup/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHelperPairPollRoute = ApiHelperPairPollRouteImport.update({
   id: '/poll',
   path: '/poll',
@@ -235,6 +297,11 @@ const CRegionSlugAddonsRoute = CRegionSlugAddonsRouteImport.update({
 const CRegionSlugInventoryRoute = CRegionSlugInventoryRouteImport.update({
   id: '/inventory',
   path: '/inventory',
+  getParentRoute: () => CRegionSlugRoute,
+} as any)
+const CRegionSlugKeybindsRoute = CRegionSlugKeybindsRouteImport.update({
+  id: '/keybinds',
+  path: '/keybinds',
   getParentRoute: () => CRegionSlugRoute,
 } as any)
 const CRegionSlugPreferencesRoute = CRegionSlugPreferencesRouteImport.update({
@@ -277,6 +344,11 @@ const GRegionSlugGearRoute = GRegionSlugGearRouteImport.update({
   path: '/gear',
   getParentRoute: () => GRegionSlugRoute,
 } as any)
+const GRegionSlugMapRoute = GRegionSlugMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => GRegionSlugRoute,
+} as any)
 const GRegionSlugRequestsRoute = GRegionSlugRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
@@ -299,6 +371,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
   '/admin': typeof AdminRouteWithChildren
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
@@ -311,15 +384,21 @@ export interface FileRoutesByFullPath {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
@@ -328,9 +407,13 @@ export interface FileRoutesByFullPath {
   '/c/$region/$slug': typeof CRegionSlugRouteWithChildren
   '/g/$region/$slug': typeof GRegionSlugRouteWithChildren
   '/settings/app/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -338,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug/': typeof CRegionSlugIndexRoute
   '/g/$region/$slug/': typeof GRegionSlugIndexRoute
@@ -347,6 +431,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
@@ -358,24 +443,34 @@ export interface FileRoutesByTo {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin': typeof AdminIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
   '/api/helper/signout': typeof ApiHelperSignoutRoute
   '/api/helper/snapshot': typeof ApiHelperSnapshotRoute
   '/settings/app/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -383,6 +478,7 @@ export interface FileRoutesByTo {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug': typeof CRegionSlugIndexRoute
   '/g/$region/$slug': typeof GRegionSlugIndexRoute
@@ -394,6 +490,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/addon': typeof AddonRoute
   '/admin': typeof AdminRouteWithChildren
+  '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
   '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
@@ -406,15 +503,21 @@ export interface FileRoutesById {
   '/auth/signin': typeof AuthSigninRoute
   '/auth/signout': typeof AuthSignoutRoute
   '/claim/callback': typeof ClaimCallbackRoute
+  '/claim/refresh': typeof ClaimRefreshRoute
   '/connect/ai': typeof ConnectAiRoute
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
+  '/api/helper/location': typeof ApiHelperLocationRoute
   '/api/helper/me': typeof ApiHelperMeRoute
   '/api/helper/notifications': typeof ApiHelperNotificationsRoute
   '/api/helper/pair': typeof ApiHelperPairRouteWithChildren
@@ -423,9 +526,13 @@ export interface FileRoutesById {
   '/c/$region/$slug': typeof CRegionSlugRouteWithChildren
   '/g/$region/$slug': typeof GRegionSlugRouteWithChildren
   '/settings/app_/changelog': typeof SettingsAppChangelogRoute
+  '/api/helper/backup/download': typeof ApiHelperBackupDownloadRoute
+  '/api/helper/backup/finish': typeof ApiHelperBackupFinishRoute
+  '/api/helper/backup/start': typeof ApiHelperBackupStartRoute
   '/api/helper/pair/poll': typeof ApiHelperPairPollRoute
   '/c/$region/$slug/addons': typeof CRegionSlugAddonsRoute
   '/c/$region/$slug/inventory': typeof CRegionSlugInventoryRoute
+  '/c/$region/$slug/keybinds': typeof CRegionSlugKeybindsRoute
   '/c/$region/$slug/preferences': typeof CRegionSlugPreferencesRoute
   '/c/$region/$slug/professions': typeof CRegionSlugProfessionsRoute
   '/c/$region/$slug/talents': typeof CRegionSlugTalentsRoute
@@ -433,6 +540,7 @@ export interface FileRoutesById {
   '/g/$region/$slug/crafting': typeof GRegionSlugCraftingRoute
   '/g/$region/$slug/feed': typeof GRegionSlugFeedRoute
   '/g/$region/$slug/gear': typeof GRegionSlugGearRoute
+  '/g/$region/$slug/map': typeof GRegionSlugMapRoute
   '/g/$region/$slug/requests': typeof GRegionSlugRequestsRoute
   '/c/$region/$slug/': typeof CRegionSlugIndexRoute
   '/g/$region/$slug/': typeof GRegionSlugIndexRoute
@@ -445,6 +553,7 @@ export interface FileRouteTypes {
     | '/'
     | '/addon'
     | '/admin'
+    | '/auction-house'
     | '/data'
     | '/download'
     | '/inventory'
@@ -457,15 +566,21 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
@@ -474,9 +589,13 @@ export interface FileRouteTypes {
     | '/c/$region/$slug'
     | '/g/$region/$slug'
     | '/settings/app/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -484,6 +603,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug/'
     | '/g/$region/$slug/'
@@ -493,6 +613,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/addon'
+    | '/auction-house'
     | '/data'
     | '/download'
     | '/inventory'
@@ -504,24 +625,34 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin'
     | '/settings'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
     | '/api/helper/signout'
     | '/api/helper/snapshot'
     | '/settings/app/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -529,6 +660,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug'
     | '/g/$region/$slug'
@@ -539,6 +671,7 @@ export interface FileRouteTypes {
     | '/'
     | '/addon'
     | '/admin'
+    | '/auction-house'
     | '/data'
     | '/download'
     | '/inventory'
@@ -551,15 +684,21 @@ export interface FileRouteTypes {
     | '/auth/signin'
     | '/auth/signout'
     | '/claim/callback'
+    | '/claim/refresh'
     | '/connect/ai'
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
+    | '/api/helper/location'
     | '/api/helper/me'
     | '/api/helper/notifications'
     | '/api/helper/pair'
@@ -568,9 +707,13 @@ export interface FileRouteTypes {
     | '/c/$region/$slug'
     | '/g/$region/$slug'
     | '/settings/app_/changelog'
+    | '/api/helper/backup/download'
+    | '/api/helper/backup/finish'
+    | '/api/helper/backup/start'
     | '/api/helper/pair/poll'
     | '/c/$region/$slug/addons'
     | '/c/$region/$slug/inventory'
+    | '/c/$region/$slug/keybinds'
     | '/c/$region/$slug/preferences'
     | '/c/$region/$slug/professions'
     | '/c/$region/$slug/talents'
@@ -578,6 +721,7 @@ export interface FileRouteTypes {
     | '/g/$region/$slug/crafting'
     | '/g/$region/$slug/feed'
     | '/g/$region/$slug/gear'
+    | '/g/$region/$slug/map'
     | '/g/$region/$slug/requests'
     | '/c/$region/$slug/'
     | '/g/$region/$slug/'
@@ -589,6 +733,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AddonRoute: typeof AddonRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AuctionHouseRoute: typeof AuctionHouseRoute
   DataRoute: typeof DataRoute
   DownloadRoute: typeof DownloadRoute
   InventoryRoute: typeof InventoryRoute
@@ -601,10 +746,12 @@ export interface RootRouteChildren {
   AuthSigninRoute: typeof AuthSigninRoute
   AuthSignoutRoute: typeof AuthSignoutRoute
   ClaimCallbackRoute: typeof ClaimCallbackRoute
+  ClaimRefreshRoute: typeof ClaimRefreshRoute
   ConnectAiRoute: typeof ConnectAiRoute
   DesktopSessionRoute: typeof DesktopSessionRoute
   HelperConnectRoute: typeof HelperConnectRoute
   ApiHelperGuildDataRoute: typeof ApiHelperGuildDataRoute
+  ApiHelperLocationRoute: typeof ApiHelperLocationRoute
   ApiHelperMeRoute: typeof ApiHelperMeRoute
   ApiHelperNotificationsRoute: typeof ApiHelperNotificationsRoute
   ApiHelperPairRoute: typeof ApiHelperPairRouteWithChildren
@@ -612,6 +759,9 @@ export interface RootRouteChildren {
   ApiHelperSnapshotRoute: typeof ApiHelperSnapshotRoute
   CRegionSlugRoute: typeof CRegionSlugRouteWithChildren
   GRegionSlugRoute: typeof GRegionSlugRouteWithChildren
+  ApiHelperBackupDownloadRoute: typeof ApiHelperBackupDownloadRoute
+  ApiHelperBackupFinishRoute: typeof ApiHelperBackupFinishRoute
+  ApiHelperBackupStartRoute: typeof ApiHelperBackupStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -635,6 +785,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auction-house': {
+      id: '/auction-house'
+      path: '/auction-house'
+      fullPath: '/auction-house'
+      preLoaderRoute: typeof AuctionHouseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/data': {
@@ -728,6 +885,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClaimCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/claim/refresh': {
+      id: '/claim/refresh'
+      path: '/claim/refresh'
+      fullPath: '/claim/refresh'
+      preLoaderRoute: typeof ClaimRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/connect/ai': {
       id: '/connect/ai'
       path: '/connect/ai'
@@ -763,11 +927,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAddonRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/ai': {
+      id: '/settings/ai'
+      path: '/ai'
+      fullPath: '/settings/ai'
+      preLoaderRoute: typeof SettingsAiRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/app': {
       id: '/settings/app'
       path: '/app'
       fullPath: '/settings/app'
       preLoaderRoute: typeof SettingsAppRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/data': {
+      id: '/settings/data'
+      path: '/data'
+      fullPath: '/settings/data'
+      preLoaderRoute: typeof SettingsDataRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/experimental': {
+      id: '/settings/experimental'
+      path: '/experimental'
+      fullPath: '/settings/experimental'
+      preLoaderRoute: typeof SettingsExperimentalRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/guilds': {
@@ -777,11 +962,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsGuildsRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/privacy': {
+      id: '/settings/privacy'
+      path: '/privacy'
+      fullPath: '/settings/privacy'
+      preLoaderRoute: typeof SettingsPrivacyRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/api/helper/guild-data': {
       id: '/api/helper/guild-data'
       path: '/api/helper/guild-data'
       fullPath: '/api/helper/guild-data'
       preLoaderRoute: typeof ApiHelperGuildDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/helper/location': {
+      id: '/api/helper/location'
+      path: '/api/helper/location'
+      fullPath: '/api/helper/location'
+      preLoaderRoute: typeof ApiHelperLocationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/helper/me': {
@@ -840,6 +1039,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAppChangelogRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/api/helper/backup/download': {
+      id: '/api/helper/backup/download'
+      path: '/api/helper/backup/download'
+      fullPath: '/api/helper/backup/download'
+      preLoaderRoute: typeof ApiHelperBackupDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/helper/backup/finish': {
+      id: '/api/helper/backup/finish'
+      path: '/api/helper/backup/finish'
+      fullPath: '/api/helper/backup/finish'
+      preLoaderRoute: typeof ApiHelperBackupFinishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/helper/backup/start': {
+      id: '/api/helper/backup/start'
+      path: '/api/helper/backup/start'
+      fullPath: '/api/helper/backup/start'
+      preLoaderRoute: typeof ApiHelperBackupStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/helper/pair/poll': {
       id: '/api/helper/pair/poll'
       path: '/poll'
@@ -866,6 +1086,13 @@ declare module '@tanstack/react-router' {
       path: '/inventory'
       fullPath: '/c/$region/$slug/inventory'
       preLoaderRoute: typeof CRegionSlugInventoryRouteImport
+      parentRoute: typeof CRegionSlugRoute
+    }
+    '/c/$region/$slug/keybinds': {
+      id: '/c/$region/$slug/keybinds'
+      path: '/keybinds'
+      fullPath: '/c/$region/$slug/keybinds'
+      preLoaderRoute: typeof CRegionSlugKeybindsRouteImport
       parentRoute: typeof CRegionSlugRoute
     }
     '/c/$region/$slug/preferences': {
@@ -924,6 +1151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GRegionSlugGearRouteImport
       parentRoute: typeof GRegionSlugRoute
     }
+    '/g/$region/$slug/map': {
+      id: '/g/$region/$slug/map'
+      path: '/map'
+      fullPath: '/g/$region/$slug/map'
+      preLoaderRoute: typeof GRegionSlugMapRouteImport
+      parentRoute: typeof GRegionSlugRoute
+    }
     '/g/$region/$slug/requests': {
       id: '/g/$region/$slug/requests'
       path: '/requests'
@@ -960,16 +1194,24 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface SettingsRouteChildren {
   SettingsAddonRoute: typeof SettingsAddonRoute
+  SettingsAiRoute: typeof SettingsAiRoute
   SettingsAppRoute: typeof SettingsAppRoute
+  SettingsDataRoute: typeof SettingsDataRoute
+  SettingsExperimentalRoute: typeof SettingsExperimentalRoute
   SettingsGuildsRoute: typeof SettingsGuildsRoute
+  SettingsPrivacyRoute: typeof SettingsPrivacyRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   SettingsAppChangelogRoute: typeof SettingsAppChangelogRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAddonRoute: SettingsAddonRoute,
+  SettingsAiRoute: SettingsAiRoute,
   SettingsAppRoute: SettingsAppRoute,
+  SettingsDataRoute: SettingsDataRoute,
+  SettingsExperimentalRoute: SettingsExperimentalRoute,
   SettingsGuildsRoute: SettingsGuildsRoute,
+  SettingsPrivacyRoute: SettingsPrivacyRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   SettingsAppChangelogRoute: SettingsAppChangelogRoute,
 }
@@ -993,6 +1235,7 @@ const ApiHelperPairRouteWithChildren = ApiHelperPairRoute._addFileChildren(
 interface CRegionSlugRouteChildren {
   CRegionSlugAddonsRoute: typeof CRegionSlugAddonsRoute
   CRegionSlugInventoryRoute: typeof CRegionSlugInventoryRoute
+  CRegionSlugKeybindsRoute: typeof CRegionSlugKeybindsRoute
   CRegionSlugPreferencesRoute: typeof CRegionSlugPreferencesRoute
   CRegionSlugProfessionsRoute: typeof CRegionSlugProfessionsRoute
   CRegionSlugTalentsRoute: typeof CRegionSlugTalentsRoute
@@ -1002,6 +1245,7 @@ interface CRegionSlugRouteChildren {
 const CRegionSlugRouteChildren: CRegionSlugRouteChildren = {
   CRegionSlugAddonsRoute: CRegionSlugAddonsRoute,
   CRegionSlugInventoryRoute: CRegionSlugInventoryRoute,
+  CRegionSlugKeybindsRoute: CRegionSlugKeybindsRoute,
   CRegionSlugPreferencesRoute: CRegionSlugPreferencesRoute,
   CRegionSlugProfessionsRoute: CRegionSlugProfessionsRoute,
   CRegionSlugTalentsRoute: CRegionSlugTalentsRoute,
@@ -1017,6 +1261,7 @@ interface GRegionSlugRouteChildren {
   GRegionSlugCraftingRoute: typeof GRegionSlugCraftingRoute
   GRegionSlugFeedRoute: typeof GRegionSlugFeedRoute
   GRegionSlugGearRoute: typeof GRegionSlugGearRoute
+  GRegionSlugMapRoute: typeof GRegionSlugMapRoute
   GRegionSlugRequestsRoute: typeof GRegionSlugRequestsRoute
   GRegionSlugIndexRoute: typeof GRegionSlugIndexRoute
   GRegionSlugDungeonsDungeonRoute: typeof GRegionSlugDungeonsDungeonRoute
@@ -1028,6 +1273,7 @@ const GRegionSlugRouteChildren: GRegionSlugRouteChildren = {
   GRegionSlugCraftingRoute: GRegionSlugCraftingRoute,
   GRegionSlugFeedRoute: GRegionSlugFeedRoute,
   GRegionSlugGearRoute: GRegionSlugGearRoute,
+  GRegionSlugMapRoute: GRegionSlugMapRoute,
   GRegionSlugRequestsRoute: GRegionSlugRequestsRoute,
   GRegionSlugIndexRoute: GRegionSlugIndexRoute,
   GRegionSlugDungeonsDungeonRoute: GRegionSlugDungeonsDungeonRoute,
@@ -1042,6 +1288,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AddonRoute: AddonRoute,
   AdminRoute: AdminRouteWithChildren,
+  AuctionHouseRoute: AuctionHouseRoute,
   DataRoute: DataRoute,
   DownloadRoute: DownloadRoute,
   InventoryRoute: InventoryRoute,
@@ -1054,10 +1301,12 @@ const rootRouteChildren: RootRouteChildren = {
   AuthSigninRoute: AuthSigninRoute,
   AuthSignoutRoute: AuthSignoutRoute,
   ClaimCallbackRoute: ClaimCallbackRoute,
+  ClaimRefreshRoute: ClaimRefreshRoute,
   ConnectAiRoute: ConnectAiRoute,
   DesktopSessionRoute: DesktopSessionRoute,
   HelperConnectRoute: HelperConnectRoute,
   ApiHelperGuildDataRoute: ApiHelperGuildDataRoute,
+  ApiHelperLocationRoute: ApiHelperLocationRoute,
   ApiHelperMeRoute: ApiHelperMeRoute,
   ApiHelperNotificationsRoute: ApiHelperNotificationsRoute,
   ApiHelperPairRoute: ApiHelperPairRouteWithChildren,
@@ -1065,6 +1314,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHelperSnapshotRoute: ApiHelperSnapshotRoute,
   CRegionSlugRoute: CRegionSlugRouteWithChildren,
   GRegionSlugRoute: GRegionSlugRouteWithChildren,
+  ApiHelperBackupDownloadRoute: ApiHelperBackupDownloadRoute,
+  ApiHelperBackupFinishRoute: ApiHelperBackupFinishRoute,
+  ApiHelperBackupStartRoute: ApiHelperBackupStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,8 +1,8 @@
 {
 	"name": "@guildie/desktop",
-	"version": "0.3.49",
+	"version": "0.4.7",
 	"private": true,
-	"description": "Guildie for Windows: the site in its own window, plus the addon uploader.",
+	"description": "The Guildie desktop app (Windows, macOS, Linux): the site in its own window, plus the addon uploader.",
 	"author": "Guildie",
 	"license": "MIT",
 	"main": "dist/main.cjs",

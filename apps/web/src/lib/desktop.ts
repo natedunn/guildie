@@ -20,6 +20,11 @@ export type GuildieDesktop = {
 	 * (/desktop/session). Missing in app builds before 0.2.
 	 */
 	signIn?(): Promise<void>;
+	/**
+	 * "Refresh my characters": opens /claim/refresh in the player's browser,
+	 * where the Battle.net hop can run (app versions after 0.3.50).
+	 */
+	refreshCharacters?(): Promise<void>;
 	/** Sync status, and its changes (app 0.2+). */
 	getStatus?(): Promise<DesktopStatus>;
 	onStatus?(callback: (status: DesktopStatus) => void): () => void;
@@ -29,6 +34,14 @@ export type GuildieDesktop = {
 		install(): Promise<AddonInfo>;
 		uninstall(options: { savedData: boolean }): Promise<AddonInfo>;
 		openFolder(): Promise<void>;
+	};
+	/** UI backups in Settings → App (app versions after 0.3.50). Results come back through the status. */
+	backups?: {
+		setEnabled(enabled: boolean): Promise<void>;
+		backupNow(): Promise<void>;
+		/** A backup by id; one character's files only with `character` ("<realm>/<name>"). WoW must be closed. */
+		restore(id: string, character?: string): Promise<void>;
+		undo(): Promise<void>;
 	};
 	chooseWowFolder?(): Promise<AddonInfo>;
 	uploadNow?(): Promise<void>;
@@ -67,13 +80,35 @@ export type AddonInfo = {
 	updateReady?: string;
 };
 
+/** Where UI backups stand on this computer (apps/desktop/src/backups.ts). */
+export type BackupStatus = {
+	enabled: boolean;
+	busy?: "backup" | "restore";
+	lastAt?: number;
+	lastResult?: "uploaded" | "unchanged" | "restored" | "undone";
+	error?: string;
+	undoAvailable: boolean;
+};
+
 export type DesktopStatus = {
 	syncIssue?: string;
 	/** The experimental notifications (app 0.3.44+); reload reminders need Windows. */
 	notify?: Record<NotifyOption, boolean> & { reloadRemindersAvailable: boolean };
+	/** UI backups (apps after 0.3.50). */
+	backups?: BackupStatus;
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
-	livePixels?: "waiting" | "waiting-game" | "searching" | "calibrating" | "receiving" | "stale" | "stopped" | "failed" | "permission" | "unsupported";
+	livePixels?:
+		| "waiting"
+		| "waiting-game"
+		| "searching"
+		| "calibrating"
+		| "receiving"
+		| "stale"
+		| "stopped"
+		| "failed"
+		| "permission"
+		| "unsupported";
 	connected: boolean;
 	account?: string;
 	wowFolder?: string;
