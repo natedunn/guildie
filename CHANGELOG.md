@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Fixes
+
+- **Guildie, Addon:** AI apps no longer say your characters have 0 gold. The addon was saving your gold after the game had already cleared it at logout; it now keeps the real amount. Update the addon and log in once on each character to see it.
+
 ## 0.4.6
 
 ### Improvements

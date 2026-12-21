@@ -83,8 +83,10 @@ and inbox.
   in `convex/http.ts`): they read Guildie's copy of the houses, and ask
   for a house it doesn't copy yet.
 
-Gold is the addon's `money` (copper, addon 0.26+), kept on the character's
-`addonSnapshots` row and only ever shown to that character's own player.
+Gold is the addon's `money` (copper) with `moneyAt`, when it was read, kept on
+the character's `addonSnapshots` row and only ever shown to that character's
+own player. Older addons (0.26 to 0.31) read it at logout, where the game says 0, and sent
+no `moneyAt`: the server drops those, and the tools say the gold is unknown.
 Request lines end with `[id …]`: the request tools take that id.
 
 Changing, only if the player allowed it when connecting, and only through

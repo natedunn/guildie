@@ -138,8 +138,10 @@ export type AddonCharacter = {
 	level?: number;
 	xp?: number;
 	xpMax?: number;
-	/** Copper on hand (addon 0.26+). */
+	/** Copper on hand, only when sent with `moneyAt`: older addons read it at logout, where the game always says 0. */
 	money?: number;
+	/** ms: when `money` was read. */
+	moneyAt?: number;
 	classToken?: string;
 	raceToken?: string;
 	/** ms (the addon sends game server time in seconds). */
@@ -605,7 +607,9 @@ export function parseCharacter(raw: unknown, now: number): Parsed {
 			level: opt(c.level, (l) => int(l, "level", 1, 100)),
 			xp: opt(c.xp, (n) => int(n, "xp", 0, 1_000_000_000)),
 			xpMax: opt(c.xpMax, (n) => int(n, "xpMax", 0, 1_000_000_000)),
-			money: opt(c.money, (n) => int(n, "money", 0, 100_000_000_000)),
+			...(c.moneyAt != null && c.money != null
+				? { money: int(c.money, "money", 0, 100_000_000_000), moneyAt: time(c.moneyAt, "moneyAt", now) }
+				: {}),
 			classToken: opt(c.classToken, (s) => str(s, "classToken", 24)),
 			raceToken: opt(c.raceToken, (s) => str(s, "raceToken", 32)),
 			capturedAt: time(c.capturedAt, "capturedAt", now),

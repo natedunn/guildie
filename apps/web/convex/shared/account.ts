@@ -89,6 +89,7 @@ export type ExportAddonSnapshot = {
 	xp?: number;
 	xpMax?: number;
 	money?: number;
+	moneyAt?: number;
 	classToken?: string;
 	raceToken?: string;
 	talentTrees: unknown[];
@@ -312,7 +313,9 @@ export function buildAccountExport(input: AccountExportInput) {
 						level: snap.level,
 						xp: snap.xp,
 						xpMax: snap.xpMax,
-						moneyCopper: snap.money,
+						// Without a read time it's an older addon's 0, not what they had.
+						moneyCopper: snap.moneyAt !== undefined ? snap.money : undefined,
+						moneyReadAt: iso(snap.moneyAt),
 						classToken: snap.classToken,
 						raceToken: snap.raceToken,
 						talentTrees: snap.talentTrees,

@@ -282,14 +282,23 @@ export async function ownCharacters(ctx: QueryCtx, userId: Id<"users">) {
 	return out;
 }
 
-/** Copper on one of the player's characters, as the addon last read it (only their own uploads count). */
+/**
+ * Copper on one of the player's characters, as the addon last read it (only
+ * their own uploads count). Undefined when it hasn't: an amount without
+ * `moneyAt` is an older addon's 0, not what they have.
+ */
 export async function moneyOf(ctx: QueryCtx, userId: Id<"users">, region: Doc<"characters">["region"], slug: string) {
 	const snap = await ctx.db
 		.query("addonSnapshots")
 		.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
 		.unique();
-	return snap?.userId === userId && snap.money !== undefined ? { copper: snap.money, at: snap.capturedAt } : undefined;
+	return snap?.userId === userId && snap.money !== undefined && snap.moneyAt !== undefined
+		? { copper: snap.money, at: snap.moneyAt }
+		: undefined;
 }
+
+/** Said instead of an amount, so an app doesn't take "not read" for none. */
+const GOLD_UNKNOWN = "unknown, not zero (needs the latest Guildie addon and a login on that character).";
 
 /** What a request is for: the item, the recipe, and the name to call it. */
 export async function requestWhat(ctx: QueryCtx, r: Doc<"requests">) {
@@ -399,6 +408,7 @@ export const me = internalQuery({
 			lines.push(
 				`Gold in all: ${gold(total)} (on ${counted} ${counted === 1 ? "character" : "characters"} the Guildie addon has read).`,
 			);
+		if (counted < rows.length) lines.push(`${counted ? "Other characters' gold" : "Gold"}: ${GOLD_UNKNOWN}`);
 		const guilds = await guildsOf(ctx, userId);
 		if (guilds.length) lines.push(`Guilds: ${guilds.map((g) => `${g.name} (${g.memberCount} members)`).join(", ")}`);
 		const can = [
@@ -559,7 +569,7 @@ export const character = internalQuery({
 		}
 		if (mine) {
 			const money = await moneyOf(ctx, userId, c.region, c.slug);
-			if (money) lines.push(`Gold: ${gold(money.copper)} (${ago(money.at, now)})`);
+			lines.push(`Gold: ${money ? `${gold(money.copper)} (${ago(money.at, now)})` : GOLD_UNKNOWN}`);
 		}
 		if (c.clearedDungeons?.length) {
 			lines.push(`Dungeons cleared: ${c.clearedDungeons.map((k) => DUNGEON_BY_KEY.get(k)?.name ?? k).join(", ")}`);
@@ -706,7 +716,7 @@ export const inventory = internalQuery({
 			seen.push(
 				`${who} (bags ${inv.bags ? ago(inv.bags.capturedAt, now) : "never"}, bank ${
 					inv.bank ? ago(inv.bank.capturedAt, now) : "never"
-				}${money ? `, gold ${gold(money.copper)}` : ""})`,
+				}${money ? `, gold ${gold(money.copper)}` : ", gold unknown"})`,
 			);
 			for (const part of ["bags", "bank"] as const) {
 				for (const { id, count, name } of inv[part]?.items ?? []) {

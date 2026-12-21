@@ -113,7 +113,8 @@ used); the account page lists them with Disconnect.
     "levelAt": 1794330000,                    // optional: when `level` was reached (seen in game)
     "talentsAt": 1794330000,                  // optional (0.19+): when `talents` were last read; a failed read keeps both
     "talentGroup": 1,                         // optional (0.30+): the build (dual spec, 1 or 2) `talents` are from
-    "money": 123456,                          // optional (0.26+): copper on hand; only its player sees it
+    "money": 123456,                          // optional: copper on hand; only its player sees it
+    "moneyAt": 1794330000,                    // when `money` was read (never at logout, where the game says 0); without it the server drops `money`
     "guild": { "name": "Unbound", "rank": "Member", "rankIndex": 5 },
     "talents": [ { "id": 134214, "rank": 5, "name": "Wand Specialization" } ],
     "equipment": {
