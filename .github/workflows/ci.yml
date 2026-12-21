@@ -65,6 +65,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter "@guildie/desktop..."
+      # Also on Linux in "Types and tests"; paths and processes differ here.
+      - run: pnpm --filter @guildie/desktop --filter @guildie/sync test
       # Against the live site: it checks the app (bridge, addon install,
       # uploader), not the site's code in this PR.
       - run: pnpm --filter @guildie/desktop smoke --url https://guildie.club
