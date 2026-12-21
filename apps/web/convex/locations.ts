@@ -6,6 +6,7 @@ import { blizzardIdFromGuid } from "./addonPayload";
 import { access } from "./guilds";
 import { tokenOwner } from "./helper";
 import { vRegion } from "./schema";
+import { mapHint } from "./shared/mapHint";
 import { POSITION_MAPS } from "./shared/worldMap";
 import { requireUserId } from "./users";
 
@@ -145,38 +146,15 @@ export const forGuild = query({
 
 /** Seen on the map within this long: no hint for the viewer. */
 const HINT_SEEN_MS = 24 * 3600_000;
-/** Live sync states (desktop live-pixels.ts PixelStatus) that need nothing from the player. */
-const LIVE_READY = new Set(["receiving", "waiting", "waiting-game", "calibrating"]);
-/** A device counts as in use if it checked in or uploaded this recently. */
-const DEVICE_RECENT_MS = 14 * 24 * 3600_000;
-
-/**
- * Why the viewer isn't on the guild map, from their Windows app devices
- * (helperTokens: version and live sync state, helper.takeToasts):
- * - "hidden": they hide their location.
- * - "app": no app in use.
- * - "restart": an app older than 0.4.4, which may be holding an update until it restarts.
- * - "live-off": live sync is off, in the app or the addon.
- * - "live-stuck": live sync is on but can't find or read the square.
- * null when an app reads the game, or will once it's in front: they'll show up as they play.
- */
+/** Why the viewer isn't on the guild map: "hidden" (their own setting), or what their app last said (mapHint). */
 async function whyNotOnMap(ctx: QueryCtx, userId: Id<"users">) {
 	const user = await ctx.db.get(userId);
 	if (user?.hideLocation) return "hidden" as const;
-	const now = Date.now();
-	const devices = (
-		await ctx.db
-			.query("helperTokens")
-			.withIndex("by_user", (q) => q.eq("userId", userId))
-			.collect()
-	).filter((t) => now - Math.max(t.appSeenAt ?? 0, t.lastUsedAt ?? 0) < DEVICE_RECENT_MS);
-	if (!devices.length) return "app" as const;
-	const current = devices.filter((t) => t.appVersion);
-	if (current.some((t) => LIVE_READY.has(t.liveSync ?? ""))) return null;
-	if (!current.length) return "restart" as const;
-	// "stopped": capture waits for the addon's live setting, saved at /reload.
-	if (current.every((t) => t.liveSync === "off" || t.liveSync === "stopped")) return "live-off" as const;
-	return "live-stuck" as const;
+	const devices = await ctx.db
+		.query("helperTokens")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.collect();
+	return mapHint(devices, Date.now());
 }
 
 /** Account page: show or hide where my characters are on the guild map. Hiding forgets where they were. */

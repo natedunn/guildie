@@ -119,6 +119,8 @@ export class Connection {
 	readonly backups: Backups;
 	private readonly pixels: LivePixels | undefined;
 	private pixelStatus: PixelStatus | undefined;
+	/** Capture failed and hasn't said anything since: it's restarted right away, so its status alone hides it. */
+	private pixelsFailed = false;
 	private pixelsEnabled = false;
 	private liveRecord: { at: number; data: Record<string, unknown> } | undefined;
 	private lastLocation = 0;
@@ -183,6 +185,8 @@ export class Connection {
 				},
 				(state) => {
 					this.pixelStatus = state;
+					if (state === "failed") this.pixelsFailed = true;
+					else if (state !== "waiting" && state !== "stopped") this.pixelsFailed = false;
 					log(`Live pixels: ${state}`);
 					this.emit();
 				},
@@ -263,6 +267,7 @@ export class Connection {
 		if (typeof enabled !== "boolean") throw new Error("Expected a boolean");
 		if (enabled && !this.pixels) throw new Error("Live capture is unavailable in this build");
 		this.pixelsEnabled = enabled;
+		this.pixelsFailed = false;
 		settings.setLivePixels(this.origin, enabled);
 		this.sync.clearPixelSnapshot();
 		this.pixels?.stop();
@@ -360,7 +365,12 @@ export class Connection {
 	private async checkNotifications() {
 		try {
 			const optIn = settings.notifyOn("itemsMailed") ? ["itemsMailed"] : [];
-			const live = this.pixels && this.pixelsEnabled ? (this.pixelStatus ?? "waiting") : "off";
+			const live =
+				!this.pixels || !this.pixelsEnabled
+					? "off"
+					: this.pixelsFailed && this.pixelStatus !== "stopped"
+						? "failed"
+						: (this.pixelStatus ?? "waiting");
 			for (const n of (await this.api.notifications(optIn, live)) ?? [])
 				this.onSiteNotification(n.text, this.origin + n.link);
 		} catch (e) {

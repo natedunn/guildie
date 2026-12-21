@@ -75,7 +75,7 @@ function ConnectAi() {
 							Access goes to <span className="text-foreground">{host}</span>.
 						</p>
 					)}
-					<p className="mt-3 text-muted-foreground">Disconnect it any time in Settings → Account.</p>
+					<p className="mt-3 text-muted-foreground">Disconnect it any time in Settings → AI apps.</p>
 					<div className="mt-5 flex gap-2 border-t border-border pt-5">
 						<Button
 							size="lg"
@@ -94,7 +94,7 @@ function ConnectAi() {
 						>
 							{pending ? "Connecting…" : "Connect"}
 						</Button>
-						<Button size="lg" variant="outline" render={<Link to="/settings" />}>
+						<Button size="lg" variant="outline" render={<Link to="/settings/ai" />}>
 							Cancel
 						</Button>
 					</div>

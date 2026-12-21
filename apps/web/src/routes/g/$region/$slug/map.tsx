@@ -138,7 +138,7 @@ function MapPage() {
 				</Tabs>
 				<p className="text-[0.8125rem] text-muted-foreground">
 					Live sync from the Guildie app, updated every few minutes.{" "}
-					<Link to="/settings" hash="privacy" className="text-foreground underline underline-offset-4">
+					<Link to="/settings/privacy" className="text-foreground underline underline-offset-4">
 						Hide yours
 					</Link>
 				</p>
@@ -227,25 +227,29 @@ function NotOnMap({ hint }: { hint: Hint }) {
 						Get the app
 					</Link>
 				</>
-			) : hint === "restart" ? (
+			) : hint === "unknown" ? (
 				<>
-					Your Guildie app may have an update waiting: quit it from the tray and open it again, then restart the game so
-					the new addon loads.
+					Check that your Guildie app is up to date (quit it from the tray and open it again) and that live sync is on
+					under{" "}
+					<Link to="/settings/experimental" className={link}>
+						Settings → Experimental
+					</Link>
+					.
 				</>
 			) : hint === "live-off" ? (
 				<>
 					Live sync is off. In game, open Guildie's settings, choose{" "}
 					<span className="text-foreground">Live, as you play</span> and type /reload; the app's switch is under{" "}
-					<Link to="/settings/addon" className={link}>
-						Settings → Addon
+					<Link to="/settings/experimental" className={link}>
+						Settings → Experimental
 					</Link>
 					.
 				</>
 			) : (
 				<>
 					Your Guildie app isn't reading the game right now. Keep the Guildie square uncovered and the game in front;{" "}
-					<Link to="/settings/addon" className={link}>
-						Settings → Addon
+					<Link to="/settings/experimental" className={link}>
+						Settings → Experimental
 					</Link>{" "}
 					shows what live sync is doing.
 				</>

@@ -1,18 +1,18 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { OpenSourceNote } from "@/components/open-source-note";
 import { SectionTitle } from "@/components/page-header";
+import { SettingsKVList, SettingsKVRow, SettingsSection } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { type AddonInfo, type DesktopStatus, desktop, RELEASES, useInDesktopApp } from "@/lib/desktop";
 import { ago } from "@/lib/format";
 import { compareVersions } from "@/lib/versions";
 
-// Settings → Addon: the Guildie addon, managed by the desktop app. Is it
-// installed, which version, install / update / reinstall / uninstall, which
-// WoW folder, and its sync. The addon only works with the app (it moves the
-// addon's data both ways), so on the web this points to the App tab.
+// Settings → Addon: the Guildie addon, managed by the desktop app. Status,
+// install/update/uninstall, WoW folder, and sync. Experimental live sync lives
+// under Settings → Experimental.
 
 export const Route = createFileRoute("/settings/addon")({
 	head: () => ({ meta: [{ title: "Addon · Settings · Guildie" }] }),
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/settings/addon")({
 function AddonPage() {
 	const inApp = useInDesktopApp();
 	return (
-		<div className="pb-12">
+		<div>
 			{!inApp ? <GetTheApp /> : !desktop()?.addon ? <UpdateTheApp /> : <ManageAddon />}
 			<OpenSourceNote part="addon" />
 		</div>
@@ -31,13 +31,12 @@ function AddonPage() {
 
 function GetTheApp() {
 	return (
-		<section className="surface-card max-w-xl p-5 text-[0.8125rem]">
+		<section className="surface-card p-5 text-[0.8125rem]">
 			<span aria-hidden className="streak" />
 			<SectionTitle>The Guildie addon</SectionTitle>
 			<p className="mt-1 text-muted-foreground">
-				The Guildie addon shows who in your guild might want an item, right in its tooltip, and keeps your character
-				current on Guildie as you play. It works through the Guildie app for Windows, which installs the addon, keeps it
-				up to date and moves its data.
+				Shows who in your guild needs an item right in its tooltip, and keeps your character synced as you play.
+				Installed and updated through the Guildie app for Windows.
 			</p>
 			<Button className="mt-4" render={<Link to="/settings/app" />}>
 				Get the Guildie app
@@ -48,11 +47,11 @@ function GetTheApp() {
 
 function UpdateTheApp() {
 	return (
-		<section className="surface-card max-w-xl p-5 text-[0.8125rem]">
+		<section className="surface-card p-5 text-[0.8125rem]">
 			<SectionTitle>Update the Guildie app</SectionTitle>
 			<p className="mt-1 text-muted-foreground">
-				This version of the Guildie app can't manage the addon from here yet. Install the latest version once; it keeps
-				itself up to date from then on.
+				This version of the Guildie app can't manage the addon here yet. Install the latest version once; it updates
+				itself from then on.
 			</p>
 			<Button className="mt-4" render={<a href={RELEASES} target="_blank" rel="noreferrer" />}>
 				Get the latest Guildie app
@@ -71,12 +70,10 @@ function useAddon() {
 		const app = desktop();
 		refresh();
 		void app?.getStatus?.().then(setStatus);
-		// Status changes (an upload, a new WoW folder, an install from the tray) can change what's installed.
 		const off = app?.onStatus?.((s) => {
 			setStatus(s);
 			refresh();
 		});
-		// The game or the player can change the folder behind our back.
 		const onFocus = () => refresh();
 		window.addEventListener("focus", onFocus);
 		return () => {
@@ -92,7 +89,7 @@ function ManageAddon() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const app = desktop();
-	const run = async (action: () => Promise<AddonInfo | void> | undefined) => {
+	const run = async (action: () => Promise<AddonInfo | undefined> | Promise<void> | undefined) => {
 		setBusy(true);
 		setError(null);
 		try {
@@ -124,78 +121,32 @@ function ManageAddon() {
 					: "missing";
 
 	return (
-		<div className="max-w-3xl">
-			{app?.setLivePixels && (
-				<section className="mb-10">
-					<SectionTitle>Experimental sync without reloading</SectionTitle>
-					<div className="surface-card mt-2 p-4 text-[0.8125rem]">
-						<label className="flex items-start gap-3">
-							<Switch
-								checked={status?.livePixelsEnabled ?? false}
-								disabled={busy || !status?.livePixelsAvailable}
-								onCheckedChange={(on) => run(() => app.setLivePixels?.(on))}
-							/>
-							<span>
-								Capture the Guildie sync square
-								<span className="mt-1 block text-muted-foreground">
-									Enabled by default, but capture only starts after WoW saves its enabled setting. While signed in and
-									WoW is in the foreground, the app finds and reads the square. Images stay in memory; complete
-									character snapshots upload to your account.
-								</span>
-							</span>
-						</label>
-						<p className="mt-3 text-muted-foreground">
-							In WoW, open Options → AddOns → Guildie to enable export and choose its size and appearance. Move it in
-							Edit Mode; the app finds it again automatically. Type /reload after enabling or disabling export so the
-							app can read your choice.
-						</p>
-						<p className="mt-3" role="status">
-							{!status?.livePixelsAvailable
-								? "Requires a Windows build with live capture installed."
-								: !status.livePixelsEnabled
-									? "Capture off. Normal sync remains available."
-									: !status.connected
-										? "Sign in to start capture."
-										: {
-												waiting: "Starting capture…",
-												"waiting-game": "Waiting for WoW to be in the foreground.",
-												searching: "Looking for the sync square. Enable it in WoW's addon settings.",
-												calibrating: "Checking the square's alignment…",
-												receiving: "Receiving data. Complete snapshots upload automatically.",
-												stale: "No recent data. Keep the square visible.",
-												stopped: "Capture stopped. Enable experimental sync in WoW and /reload to start.",
-												failed: "Capture failed. Turn it off and on to retry.",
-											}[status.livePixels ?? "waiting"]}
-						</p>
-					</div>
-				</section>
-			)}
-			<section>
-				<SectionTitle>Guildie addon</SectionTitle>
-				<Rows>
-					<Row label="Status">
+		<div>
+			<SettingsSection title="Guildie addon">
+				<SettingsKVList>
+					<SettingsKVRow label="Status">
 						{state === "installed" && <span>Installed, up to date</span>}
 						{state === "outdated" && <span>Installed, update available</span>}
 						{state === "missing" && (
-							<span>{info.managed ? "Not installed" : "Uninstalled. The app won't reinstall it until you do."}</span>
+							<span>{info.managed ? "Not installed" : "Uninstalled. Reinstall manually below."}</span>
 						)}
 						{state === "broken" && <span className="text-destructive">Damaged (no version found)</span>}
 						{state === "no-wow" && (
 							<span className="text-muted-foreground">Choose your World of Warcraft folder first</span>
 						)}
-					</Row>
-					<Row label="Installed version">
+					</SettingsKVRow>
+					<SettingsKVRow label="Installed version">
 						<span className="num">{installed?.version ?? "None"}</span>
-					</Row>
-					<Row label="This app's version">
+					</SettingsKVRow>
+					<SettingsKVRow label="App version">
 						<span className="num">{info.bundled ?? "Unknown"}</span>
-					</Row>
+					</SettingsKVRow>
 					{installed && (
-						<Row label="Folder">
+						<SettingsKVRow label="Folder">
 							<span className="break-all text-muted-foreground">{installed.folder}</span>
-						</Row>
+						</SettingsKVRow>
 					)}
-				</Rows>
+				</SettingsKVList>
 				<div className="mt-3 flex flex-wrap gap-2">
 					{state === "missing" && (
 						<Button disabled={busy} onClick={() => run(() => app?.addon?.install())}>
@@ -225,72 +176,84 @@ function ManageAddon() {
 					)}
 				</div>
 				{(state === "installed" || state === "outdated") && (
-					<p className="mt-3 text-[0.8125rem] text-muted-foreground">
+					<p className="mt-2.5 text-xs text-muted-foreground">
 						After an install or update, type <span className="font-mono text-foreground">/reload</span> in WoW (or
-						restart it if the addon is new).
+						restart if newly installed).
 					</p>
 				)}
-				{error && <p className="mt-3 text-[0.8125rem] text-destructive">{error}</p>}
-			</section>
+				{error && (
+					<p className="mt-2.5 text-xs text-destructive" role="alert">
+						{error}
+					</p>
+				)}
+			</SettingsSection>
 
-			<section id="wow" className="mt-10 scroll-mt-4">
-				<SectionTitle>World of Warcraft</SectionTitle>
-				<Rows>
-					<Row label="Folder">
+			<SettingsSection
+				id="wow"
+				title="World of Warcraft"
+				action={
+					<Button variant="outline" size="sm" disabled={busy} onClick={() => run(() => app?.chooseWowFolder?.())}>
+						Choose folder…
+					</Button>
+				}
+			>
+				<SettingsKVList>
+					<SettingsKVRow label="Folder">
 						<span className="break-all">
 							{info.wowFolder ?? <span className="text-muted-foreground">Not found</span>}
 						</span>
-					</Row>
+					</SettingsKVRow>
 					{info.wowFolder && !info.hasForever && (
-						<Row label="">
+						<SettingsKVRow label="">
 							<span className="text-destructive">
 								No _forever_ folder here. Choose the folder that contains _forever_.
 							</span>
-						</Row>
+						</SettingsKVRow>
 					)}
-				</Rows>
-				<Button className="mt-3" variant="outline" disabled={busy} onClick={() => run(() => app?.chooseWowFolder?.())}>
-					Choose folder…
-				</Button>
-			</section>
+				</SettingsKVList>
+			</SettingsSection>
 
-			<section id="sync" className="mt-10 scroll-mt-4">
-				<SectionTitle>Sync</SectionTitle>
-				<Rows>
-					<Row label="Signed in as">
+			<SettingsSection
+				id="sync"
+				title="Sync"
+				action={
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={busy || !status?.connected}
+						onClick={() => run(() => app?.uploadNow?.())}
+					>
+						Upload now
+					</Button>
+				}
+			>
+				<SettingsKVList>
+					<SettingsKVRow label="Signed in as">
 						{status?.connected ? status.account : <span className="text-muted-foreground">Not signed in</span>}
-					</Row>
+					</SettingsKVRow>
 					{status?.syncIssue && (
-						<Row label="Sync issue">
+						<SettingsKVRow label="Sync issue">
 							<span className="text-destructive">{status.syncIssue}</span>
-						</Row>
+						</SettingsKVRow>
 					)}
-					<Row label="Last upload">
+					<SettingsKVRow label="Last upload">
 						{status?.lastUpload ? (
 							<span>
 								{status.lastUpload.characters.map(displayName).join(", ")}, {ago(status.lastUpload.at)}
 							</span>
 						) : (
-							<span className="text-muted-foreground">None yet. It uploads when you log out of WoW or /reload.</span>
+							<span className="text-muted-foreground">Uploads automatically on logout or /reload.</span>
 						)}
-					</Row>
-					<Row label="Guild data">
+					</SettingsKVRow>
+					<SettingsKVRow label="Guild data">
 						{status?.guildDataAt ? (
 							<span>Written to the addon {ago(status.guildDataAt)}</span>
 						) : (
 							<span className="text-muted-foreground">Not yet</span>
 						)}
-					</Row>
-				</Rows>
-				<Button
-					className="mt-3"
-					variant="outline"
-					disabled={busy || !status?.connected}
-					onClick={() => run(() => app?.uploadNow?.())}
-				>
-					Upload now
-				</Button>
-			</section>
+					</SettingsKVRow>
+				</SettingsKVList>
+			</SettingsSection>
 		</div>
 	);
 }
@@ -315,14 +278,14 @@ function UninstallButton({
 						Removes the addon from World of Warcraft: Forever. The app won't put it back until you choose Install.
 						Restart WoW afterwards if it's running.
 					</Dialog.Description>
-					<label className="mt-4 flex items-start gap-3 text-[0.8125rem]">
-						<Switch className="mt-0.5" checked={savedData} onCheckedChange={setSavedData} />
+					<label className="mt-4 flex items-start justify-between gap-4 text-[0.8125rem]">
 						<span>
 							Also delete its saved data
-							<span className="block text-muted-foreground">
-								Talent snapshots and settings the game saved for Guildie, on every account and character.
+							<span className="mt-0.5 block text-muted-foreground">
+								Snapshots and settings the game saved for Guildie, on every account and character.
 							</span>
 						</span>
+						<Switch className="mt-0.5 flex-none" checked={savedData} onCheckedChange={setSavedData} />
 					</label>
 					<div className="mt-5 flex justify-end gap-2">
 						<Dialog.Close render={<Button variant="outline" />}>Cancel</Dialog.Close>
@@ -339,19 +302,6 @@ function UninstallButton({
 				</Dialog.Popup>
 			</Dialog.Portal>
 		</Dialog.Root>
-	);
-}
-
-export function Rows({ children }: { children: ReactNode }) {
-	return <dl className="surface-card mt-2 divide-y divide-border text-[0.8125rem]">{children}</dl>;
-}
-
-export function Row({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="grid grid-cols-[7.5rem_1fr] gap-3 px-3.5 py-2.5 sm:grid-cols-[10rem_1fr]">
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="min-w-0">{children}</dd>
-		</div>
 	);
 }
 

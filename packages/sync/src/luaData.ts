@@ -12,7 +12,8 @@ function luaString(s: string) {
 	for (const byte of new TextEncoder().encode(s)) {
 		if (byte === 0x5c) out += "\\\\";
 		else if (byte === 0x22) out += '\\"';
-		else if (byte < 0x20 || byte === 0x7f) out += `\\${byte}`;
+		// Always three digits: Lua reads up to three, so a tab (\9) before "99" would read as \999.
+		else if (byte < 0x20 || byte === 0x7f) out += `\\${String(byte).padStart(3, "0")}`;
 		// Other bytes (including UTF-8 sequences) are safe inside a Lua string.
 		else out += String.fromCharCode(byte);
 	}

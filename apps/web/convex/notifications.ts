@@ -72,8 +72,8 @@ export async function notify(
 	actor?: Actor,
 	what?: { name: string; quantity?: number },
 ) {
-	const guild = await ctx.db.get(r.guildId);
-	if (!guild) return;
+	const [guild, recipient] = await Promise.all([ctx.db.get(r.guildId), ctx.db.get(userId)]);
+	if (!guild || !recipient) return;
 	// The crafter's link opens their "I can help" view; the requester's their own.
 	const view = userId === r.userId ? "mine" : "help";
 	await ctx.db.insert("notifications", {

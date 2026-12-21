@@ -2,14 +2,14 @@
 // run the script (or let .github/workflows/game-data.yml do it). Read it
 // through shared/recipeSkills.ts.
 //
-// WoW: Forever (wowf) build 1.60.1.70959 of 2026-11-17, from the game's
+// WoW: Forever (wowf) build 1.60.1.71427 of 2026-12-14, from the game's
 // SkillLine, SkillLineAbility and SpellName tables as published by wago.tools.
 // Per profession, every recipe that gives skill-ups: `id` is Blizzard's
 // recipe id, `yellow` and `grey` the skill where it turns yellow and grey.
 
 export type GeneratedRecipeSkill = { id: number; name: string; yellow: number; grey: number };
 
-export const RECIPE_SKILLS_BUILD = { product: "wowf", version: "1.60.1.70959", date: "2026-11-17" } as const;
+export const RECIPE_SKILLS_BUILD = { product: "wowf", version: "1.60.1.71427", date: "2026-12-14" } as const;
 
 export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 	Alchemy: [
@@ -190,6 +190,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 9961, name: "Major Mana Potion", yellow: 310, grey: 350 },
 		{ id: 12299, name: "Major Rejuvenation Potion", yellow: 310, grey: 330 },
 		{ id: 9976, name: "Alchemist's Stone", yellow: 315, grey: 330 },
+		{ id: 57128, name: "Blessed Moonwell Water", yellow: 315, grey: 315 },
 		{ id: 51681, name: "Elixir of Alacrity", yellow: 315, grey: 330 },
 		{ id: 51678, name: "Elixir of the Honey Badger", yellow: 315, grey: 330 },
 		{ id: 51680, name: "Elixir of the Ironside", yellow: 315, grey: 330 },
@@ -602,6 +603,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 58890, name: "Ironwood Blade", yellow: 310, grey: 325 },
 		{ id: 51390, name: "Tranquility", yellow: 310, grey: 335 },
 		{ id: 9321, name: "Whitesoul Helm", yellow: 310, grey: 330 },
+		{ id: 57129, name: "Dark Iron Brazier", yellow: 315, grey: 315 },
 		{ id: 51388, name: "Desecration", yellow: 315, grey: 340 },
 		{ id: 51702, name: "Obsidian Grinding Stone", yellow: 315, grey: 330 },
 		{ id: 51400, name: "Tempest Gauntlets", yellow: 315, grey: 335 },
@@ -1051,6 +1053,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 11388, name: "Enchant Bracer - Superior Strength", yellow: 315, grey: 355 },
 		{ id: 11386, name: "Enchant Gloves - Greater Strength", yellow: 315, grey: 355 },
 		{ id: 11390, name: "Enchant Weapon - Unholy Weapon", yellow: 315, grey: 355 },
+		{ id: 57130, name: "Wisplight Lantern", yellow: 315, grey: 315 },
 		{ id: 54447, name: "Brilliant Wand", yellow: 320, grey: 360 },
 		{ id: 11391, name: "Enchant 2H Weapon - Major Intellect", yellow: 320, grey: 360 },
 		{ id: 11397, name: "Enchant 2H Weapon - Major Spirit", yellow: 320, grey: 360 },
@@ -1362,6 +1365,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 11240, name: "Voice Amplification Modulator", yellow: 310, grey: 330 },
 		{ id: 51683, name: "Arcane Megabomb", yellow: 315, grey: 330 },
 		{ id: 51686, name: "G00 DV-1B3 Generator", yellow: 315, grey: 330 },
+		{ id: 57131, name: "Moongazer's Lens", yellow: 315, grey: 315 },
 		{ id: 51703, name: "Obsidian Blasting Powder", yellow: 315, grey: 330 },
 		{ id: 51685, name: "Obsidian Bomb", yellow: 315, grey: 330 },
 		{ id: 51684, name: "The Fumigator", yellow: 315, grey: 330 },
@@ -1618,6 +1622,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 2184, name: "Guardian Belt", yellow: 165, grey: 185 },
 		{ id: 4029, name: "Thick Murloc Armor", yellow: 165, grey: 185 },
 		{ id: 4163, name: "Barbaric Shoulders", yellow: 170, grey: 190 },
+		{ id: 60362, name: "Centaur Hoofwarmers", yellow: 170, grey: 180 },
 		{ id: 5050, name: "Dusky Leather Armor", yellow: 170, grey: 190 },
 		{ id: 5051, name: "Green Whelp Armor", yellow: 170, grey: 190 },
 		{ id: 2182, name: "Guardian Armor", yellow: 170, grey: 190 },
@@ -1927,6 +1932,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 58887, name: "Tranquil Wristguards", yellow: 310, grey: 325 },
 		{ id: 58889, name: "Wild Leather Armor Kit", yellow: 310, grey: 325 },
 		{ id: 11858, name: "Corehound Boots", yellow: 315, grey: 335 },
+		{ id: 57132, name: "Drums of Glory", yellow: 315, grey: 315 },
 		{ id: 12699, name: "Golden Mantle of the Dawn", yellow: 315, grey: 335 },
 		{ id: 51365, name: "Honed Blue Dragonscale Shoulders", yellow: 315, grey: 335 },
 		{ id: 12698, name: "Timbermaw Brawlers", yellow: 315, grey: 335 },
@@ -2531,6 +2537,7 @@ export const GENERATED_RECIPE_SKILLS: Record<string, GeneratedRecipeSkill[]> = {
 		{ id: 51385, name: "Incandescent Mooncloth Robe", yellow: 315, grey: 345 },
 		{ id: 51403, name: "Incandescent Mooncloth Vest", yellow: 315, grey: 345 },
 		{ id: 51395, name: "Leather-Reinforced Runecloth Bag", yellow: 315, grey: 345 },
+		{ id: 57133, name: "Shroud of Stars", yellow: 315, grey: 315 },
 		{ id: 13950, name: "Sylvan Crown", yellow: 315, grey: 345 },
 		{ id: 51651, name: "Sylvan Crown", yellow: 315, grey: 345 },
 		{ id: 13951, name: "Sylvan Shoulders", yellow: 315, grey: 345 },

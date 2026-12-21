@@ -88,7 +88,7 @@ function AddonsPage() {
 				The addons players run in game, from those who share their list (with the Guildie addon and app).
 				{data.isMember ? " Lists shared with the guild or publicly." : " Public lists only; members see more."}{" "}
 				{data.viewerShares === "none" && (
-					<Link to="/settings" hash="privacy" className="text-foreground underline-offset-4 hover:underline">
+					<Link to="/settings/privacy" className="text-foreground underline-offset-4 hover:underline">
 						Share yours
 					</Link>
 				)}

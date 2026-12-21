@@ -83,8 +83,10 @@ and inbox.
   in `convex/http.ts`): they read Guildie's copy of the houses, and ask
   for a house it doesn't copy yet.
 
-Gold is the addon's `money` (copper, addon 0.26+), kept on the character's
-`addonSnapshots` row and only ever shown to that character's own player.
+Gold is the addon's `money` (copper) with `moneyAt`, when it was read, kept on
+the character's `addonSnapshots` row and only ever shown to that character's
+own player. Older addons (0.26 to 0.31) read it at logout, where the game says 0, and sent
+no `moneyAt`: the server drops those, and the tools say the gold is unknown.
 Request lines end with `[id …]`: the request tools take that id.
 
 Changing, only if the player allowed it when connecting, and only through
@@ -94,7 +96,8 @@ OAuth scope, connection field and tool list:
 - `guildie:write` (`canWrite`, `writerOf`), "change your characters' stat
   priority and gear preferences", ticked by default:
   - `set_stat_priority`: 3 to 10 stats with a steepness, a talent tree's, or
-    reset to their talents.
+    reset to their talents; `spec: "off"` sets a dual-spec character's off
+    spec's (the main spec is chosen on the site, Preferences).
   - `set_gear_preference`: preferred (or only) armor and weapon types.
 
   Through `setStatPriority` and `setGearPreference` in
@@ -164,6 +167,13 @@ cd ../mcp && pnpm deploy:prod
 
 The Convex side ships with the normal deploy (merge to `main`); set the
 variables before or after, it stays off until both are there.
+
+After that, the Worker deploys with each release: pushing a `desktop-v*` tag
+runs the `mcp` job in .github/workflows/desktop-release.yml (`pnpm
+deploy:prod` with the repo's `CLOUDFLARE_API_TOKEN`). Workers Builds doesn't
+deploy it on merge, so a tool merged between releases isn't on
+mcp.guildie.club until the next one; deploy by hand (`cd apps/mcp && pnpm
+deploy:prod`) if it can't wait.
 
 ## Locally
 

@@ -102,7 +102,7 @@ function registerReads(server: McpServer, call: Call) {
 		{
 			title: "Character",
 			description:
-				"One character in the player's guilds (or a public guild, by full name): gear by slot, talents, stat priority, professions, dungeons cleared, gold for the player's own, and how fresh the data is.",
+				"One character in the player's guilds (or a public guild, by full name): gear by slot, talents and stat priority (for both specs with dual spec, main first), professions, dungeons cleared, gold for the player's own, and how fresh the data is.",
 			inputSchema: { name: z.string().min(1).max(64).describe('"Brisket" or "Brisket Smith".') },
 			annotations: READ_ONLY,
 		},
@@ -319,7 +319,7 @@ function registerWrites(server: McpServer, call: Call) {
 		{
 			title: "Set stat priority",
 			description:
-				"Set what one of the player's own characters looks for on gear: 3-10 stats (most important first) with an optional steepness (even, balanced, steep), a talent tree's priority, or reset to follow their talents. The character tool lists the choices.",
+				"Set what one of the player's own characters looks for on gear: 3-10 stats (most important first) with an optional steepness (even, balanced, steep), a talent tree's priority, or reset to follow their talents. With dual spec, each spec has its own (spec: main or off). The character tool lists the choices.",
 			inputSchema: {
 				character,
 				stats: z
@@ -334,6 +334,10 @@ function registerWrites(server: McpServer, call: Call) {
 					.describe("How much more the first stat counts. Default balanced."),
 				tree: z.string().max(32).optional().describe('A talent tree, e.g. "Feral Combat", instead of stats.'),
 				reset: z.boolean().optional().describe("Back to following their talents."),
+				spec: z
+					.enum(["main", "off"])
+					.optional()
+					.describe("Dual spec: the main spec's priority (default) or the off spec's."),
 			},
 			annotations: WRITES,
 		},

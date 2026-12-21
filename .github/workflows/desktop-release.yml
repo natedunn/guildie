@@ -7,6 +7,9 @@ name: Desktop release
 #
 # Run by hand on a tag, it publishes that tag; on a branch, it only builds and
 # keeps the installer as a workflow artifact (a test build, never published).
+#
+# A release also deploys the MCP server Worker (apps/mcp, mcp.guildie.club):
+# unlike the site, Workers Builds doesn't deploy it on merge (docs/mcp.md).
 on:
   push:
     tags:
@@ -98,3 +101,31 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.zip
           if-no-files-found: error
+
+  # The MCP server (apps/mcp) ships with each release. Its tools call Convex
+  # functions that deploy with the site on merge, so they're live by now.
+  mcp:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter "@guildie/mcp..."
+
+      - run: pnpm --filter @guildie/mcp check
+      - run: pnpm --filter @guildie/mcp test
+
+      - name: Deploy mcp.guildie.club
+        run: pnpm --filter @guildie/mcp deploy:prod
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

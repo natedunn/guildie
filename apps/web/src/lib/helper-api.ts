@@ -7,7 +7,7 @@ export function bearerToken(request: Request) {
 	return request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? null;
 }
 
-/** The Windows app's version (X-Guildie-App, from 0.4.4); undefined from older apps. */
+/** The Windows app's version (X-Guildie-App, from 0.4.8); undefined from older apps. */
 export function appVersion(request: Request) {
 	const value = request.headers.get("x-guildie-app");
 	return value && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value) ? value : undefined;

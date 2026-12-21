@@ -1,46 +1,103 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { api } from "@convex/_generated/api";
 import { className } from "@convex/shared/wow";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { convexQuery } from "@convex-dev/react-query";
 import { PinIcon, PinOffIcon, StarIcon, ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { type ReactNode, useEffect, useState } from "react";
-import { AddonShareControl } from "@/components/addon-list";
-import { AiConnections } from "@/components/ai-connections";
 import { ClassText } from "@/components/class-name";
-import { SectionTitle } from "@/components/page-header";
+import { SettingsEmpty, SettingsSection } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { startClaim } from "@/lib/claim";
 import { desktop, useInDesktopApp } from "@/lib/desktop";
 import { ago } from "@/lib/format";
 
-// Settings → Account: who you are, your characters, privacy, sign out.
+// Settings → Characters: your Battle.net characters, main/sidebar/hide toggles,
+// and any unclaimed characters the addon saw.
 export const Route = createFileRoute("/settings/")({
-	component: Account,
+	component: CharactersSettings,
 });
 
-function Account() {
+const LEGACY_HASH_ROUTES = {
+	"#privacy": "/settings/privacy",
+	"#ai-apps": "/settings/ai",
+	"#data": "/settings/data",
+} as const;
+
+function CharactersSettings() {
 	const { data: viewer } = useSuspenseQuery(convexQuery(api.users.viewer, {}));
+	const navigate = useNavigate();
+	// Keep older hash links (/settings#privacy, #ai-apps, #data) working.
+	useEffect(() => {
+		const target = LEGACY_HASH_ROUTES[window.location.hash as keyof typeof LEGACY_HASH_ROUTES];
+		if (target) void navigate({ to: target, replace: true });
+	}, [navigate]);
 	if (!viewer) return null;
+
 	return (
-		<div className="max-w-3xl pb-12">
-			<section id="characters" className="scroll-mt-4">
-				<SectionTitle>Your characters</SectionTitle>
-				<p className="mt-1 text-[0.8125rem] text-muted-foreground">
-					Read from your Battle.net account each time you sign in, in every region. It proves which guild members are
-					yours, so guildmates can find you and, later, so we can notify you.
-				</p>
-				{viewer.characters.length > 0 && (
-					<div className="surface-card mt-3 overflow-hidden">
+		<div>
+			<ClaimCharactersSection viewer={viewer} />
+			<UnclaimedCharacters />
+		</div>
+	);
+}
+
+type Viewer = NonNullable<FunctionReturnType<typeof api.users.viewer>>;
+type ViewerCharacter = Viewer["characters"][number];
+
+function ClaimCharactersSection({ viewer }: { viewer: Viewer }) {
+	const start = useMutation(api.claims.start);
+	const [error, setError] = useState<string | null>(null);
+	const [pending, setPending] = useState(false);
+	const [inBrowser, setInBrowser] = useState(false);
+	const inApp = useInDesktopApp();
+	// The claim is a trip to Battle.net, which can't run in the app's window:
+	// newer apps open it in the player's browser (/claim/refresh).
+	const [canOpen, setCanOpen] = useState(false);
+	useEffect(() => setCanOpen(!!desktop()?.refreshCharacters), []);
+
+	const refreshButton =
+		inApp && !canOpen ? null : (
+			<Button
+				variant="outline"
+				size="sm"
+				disabled={pending}
+				onClick={async () => {
+					setError(null);
+					setPending(true);
+					try {
+						if (inApp) {
+							await desktop()?.refreshCharacters?.();
+							setInBrowser(true);
+							setPending(false);
+						} else await startClaim(start, "/settings");
+					} catch (err) {
+						setPending(false);
+						setError(err instanceof ConvexError ? String(err.data) : "Couldn't start. Try again.");
+					}
+				}}
+			>
+				{pending ? "Heading to Battle.net…" : "Refresh characters"}
+			</Button>
+		);
+
+	return (
+		<SettingsSection
+			id="characters"
+			title="Your characters"
+			description="Synced from Battle.net when you sign in. Proves which guild characters are yours."
+			action={refreshButton}
+		>
+			{viewer.characters.length > 0 ? (
+				<>
+					<div className="surface-card overflow-hidden">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -58,7 +115,6 @@ function Account() {
 									<TableRow key={c._id}>
 										<TableCell>
 											{c.hidden ? (
-												// No page while hidden.
 												<span className="font-medium opacity-50">
 													<ClassText classId={c.classId}>{c.name}</ClassText>
 												</span>
@@ -66,7 +122,7 @@ function Account() {
 												<Link
 													to="/c/$region/$slug"
 													params={{ region: c.region, slug: c.slug }}
-													className="font-medium hover:underline underline-offset-4"
+													className="font-medium underline-offset-4 hover:underline"
 												>
 													<ClassText classId={c.classId}>{c.name}</ClassText>
 												</Link>
@@ -92,50 +148,31 @@ function Account() {
 							</TableBody>
 						</Table>
 					</div>
-				)}
-				{viewer.characters.length > 0 && (
 					<p className="mt-2 text-xs text-muted-foreground">
-						Star your main to mark it on the roster. Characters under level 5 stay out of the sidebar unless you pin
-						them. Hide a character you don't play (a test or retired one) to take it off Guildie.
+						Star your main for the roster, pin characters under level 5 to the sidebar, or hide ones you don't play.
 					</p>
-				)}
-				<ClaimCharacters />
-				<UnclaimedCharacters />
-			</section>
-
-			<section id="privacy" className="mt-10 scroll-mt-4">
-				<SectionTitle>Privacy</SectionTitle>
-				<BattletagSetting hidden={!!viewer.hideBattletag} />
-				<LocationSetting hidden={!!viewer.hideLocation} />
-				<AddonsSetting />
-			</section>
-
-			<AiConnections />
-
-			<section
-				id="sign-out"
-				className="mt-10 flex scroll-mt-4 flex-wrap items-center justify-between gap-4 border-t border-border pt-6"
-			>
-				<SignOutButton />
-				<p className="flex gap-4 text-xs text-muted-foreground">
-					<Link to="/data" className="hover:text-foreground">
-						Where the data comes from
-					</Link>
-					<a
-						href="https://github.com/natedunn/guildie"
-						target="_blank"
-						rel="noreferrer"
-						className="hover:text-foreground"
-					>
-						Source on GitHub
-					</a>
+				</>
+			) : (
+				<SettingsEmpty>No claimed characters yet. Refresh from Battle.net to link your characters.</SettingsEmpty>
+			)}
+			{inApp && !canOpen && (
+				<p className="mt-2 text-xs text-muted-foreground">
+					To add a new character, open guildie.club in your browser and use "Refresh characters".
 				</p>
-			</section>
-		</div>
+			)}
+			{inBrowser && (
+				<p className="mt-2 text-xs text-muted-foreground">
+					Finish in your browser. Your list updates here once Battle.net shares your characters.
+				</p>
+			)}
+			{error && (
+				<p className="mt-2 text-xs text-destructive" role="alert">
+					{error}
+				</p>
+			)}
+		</SettingsSection>
 	);
 }
-
-type ViewerCharacter = NonNullable<FunctionReturnType<typeof api.users.viewer>>["characters"][number];
 
 /** Per character: mark it as my main (one at most), and pin it to the sidebar or take it out. */
 function CharacterToggles({ character: c }: { character: ViewerCharacter }) {
@@ -211,9 +248,8 @@ function HideToggle({ character: c }: { character: ViewerCharacter }) {
 					<Dialog.Popup className="surface-card fixed top-1/2 left-1/2 z-50 w-[min(400px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 bg-background p-5 text-[0.8125rem] shadow-[var(--popover-shadow)] transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
 						<Dialog.Title className="text-[15px] font-semibold">Hide {c.name} from Guildie?</Dialog.Title>
 						<Dialog.Description className="mt-2 text-pretty text-muted-foreground">
-							{c.name} disappears from Guildie, for you and your guild: the roster, the feed (past events too), the
-							Dungeons page, crafting, search, your sidebar and personal pages, and its own page. It keeps syncing in
-							the background, and you can show it again here at any time.
+							{c.name} disappears from Guildie for you and your guild (roster, feed, dungeons, crafting, search, and
+							personal pages). It keeps syncing in the background, and you can show it again here at any time.
 						</Dialog.Description>
 						{error && <p className="mt-3 text-destructive">{error}</p>}
 						<div className="mt-5 flex justify-end gap-2">
@@ -263,55 +299,6 @@ function Toggle({
 	);
 }
 
-function ClaimCharacters() {
-	const start = useMutation(api.claims.start);
-	const [error, setError] = useState<string | null>(null);
-	const [pending, setPending] = useState(false);
-	const [inBrowser, setInBrowser] = useState(false);
-	const inApp = useInDesktopApp();
-	// The claim is a trip to Battle.net, which can't run in the app's window:
-	// newer apps open it in the player's browser (/claim/refresh).
-	const [canOpen, setCanOpen] = useState(false);
-	useEffect(() => setCanOpen(!!desktop()?.refreshCharacters), []);
-	if (inApp && !canOpen) {
-		return (
-			<p className="mt-4 text-[0.8125rem] text-muted-foreground">
-				To add a new character, open guildie.club in your browser, go to Settings and use "Refresh my characters".
-			</p>
-		);
-	}
-	return (
-		<div className="mt-4">
-			<Button
-				variant="outline"
-				disabled={pending}
-				onClick={async () => {
-					setError(null);
-					setPending(true);
-					try {
-						if (inApp) {
-							await desktop()?.refreshCharacters?.();
-							setInBrowser(true);
-							setPending(false);
-						} else await startClaim(start, "/settings");
-					} catch (err) {
-						setPending(false);
-						setError(err instanceof ConvexError ? String(err.data) : "Couldn't start. Try again.");
-					}
-				}}
-			>
-				{pending ? "Heading to Battle.net…" : "Refresh my characters"}
-			</Button>
-			{inBrowser && (
-				<p className="mt-2 text-[0.8125rem] text-muted-foreground">
-					Finish in your browser. Your characters update here once Battle.net has shared them.
-				</p>
-			)}
-			{error && <p className="mt-2 text-sm text-destructive">{error}</p>}
-		</div>
-	);
-}
-
 /**
  * Characters the addon uploads that aren't claimed (convex/unclaimed.ts): a
  * new one to add by refreshing, or a deleted one to forget so the app stops
@@ -321,19 +308,17 @@ function UnclaimedCharacters() {
 	const { data } = useQuery(convexQuery(api.unclaimed.mine, {}));
 	const forget = useMutation(api.unclaimed.forget);
 	const shown = !!data?.length;
-	// The app's notice links here; the list loads after the page, so scroll once it's in.
 	useEffect(() => {
 		if (shown && window.location.hash === "#unclaimed") document.getElementById("unclaimed")?.scrollIntoView();
 	}, [shown]);
 	if (!data?.length) return null;
 	return (
-		<div id="unclaimed" className="mt-8 scroll-mt-4">
-			<SectionTitle>The addon also saw</SectionTitle>
-			<p className="mt-1 text-[0.8125rem] text-muted-foreground">
-				Characters you played in game that aren't on your list above. If one is new, use "Refresh my characters" above
-				to add it. If you deleted it, forget it, and Guildie stops asking about it.
-			</p>
-			<div className="surface-card mt-3 overflow-hidden">
+		<SettingsSection
+			id="unclaimed"
+			title="The addon also saw"
+			description="Characters played in game that aren't claimed yet. Refresh characters to add new ones, or forget deleted ones."
+		>
+			<div className="surface-card overflow-hidden">
 				<Table>
 					<TableHeader>
 						<TableRow>
@@ -370,79 +355,6 @@ function UnclaimedCharacters() {
 					</TableBody>
 				</Table>
 			</div>
-		</div>
-	);
-}
-
-/** Guildmates see your BattleTag when they hover your characters on the roster, unless you hide it. */
-function BattletagSetting({ hidden }: { hidden: boolean }) {
-	const setHide = useMutation(api.users.setHideBattletag);
-	return (
-		<label className="surface-card mt-3 flex items-start gap-3 px-3.5 py-3 text-[0.8125rem]">
-			<Switch className="mt-0.5" checked={hidden} onCheckedChange={(hide) => void setHide({ hide })} />
-			<span>
-				Hide my BattleTag from guildmates
-				<span className="block text-muted-foreground">
-					On Guildie, your guildmates can see your BattleTag on the roster next to each character you've claimed. People
-					outside your guilds never see it.
-				</span>
-			</span>
-		</label>
-	);
-}
-
-/** Whether guildmates see where my characters are on the guild map (convex/locations.ts). */
-function LocationSetting({ hidden }: { hidden: boolean }) {
-	const setHidden = useMutation(api.locations.setHidden);
-	return (
-		<label className="surface-card mt-3 flex items-start gap-3 px-3.5 py-3 text-[0.8125rem]">
-			<Switch className="mt-0.5" checked={hidden} onCheckedChange={(hide) => void setHidden({ hide })} />
-			<span>
-				Hide where I am from guildmates
-				<span className="block text-muted-foreground">
-					With live sync on in the Guildie app, your guildmates see your characters' zone and position on the guild's
-					map. Hiding it also forgets where you were.
-				</span>
-			</span>
-		</label>
-	);
-}
-
-/** Who sees the addons I run in game (convex/addons.ts): nobody until I choose. */
-function AddonsSetting() {
-	const { data } = useQuery(convexQuery(api.addons.mine, {}));
-	if (!data) return null;
-	return (
-		<div className="surface-card mt-3 px-3.5 py-3 text-[0.8125rem]">
-			Share my addons
-			<span className="block text-muted-foreground">
-				The addons you have turned on in game, read by the Guildie addon and shown on each of your characters and on
-				your guilds' Addons page. Disabled addons aren't included.
-				{data.count !== undefined && ` ${data.count} addons as of ${ago(data.capturedAt) ?? "the last sync"}.`}
-			</span>
-			<AddonShareControl share={data.share} className="mt-2.5" />
-		</div>
-	);
-}
-
-function SignOutButton() {
-	const { signOut } = useAuthActions();
-	const router = useRouter();
-	const navigate = useNavigate();
-	return (
-		<Button
-			variant="outline"
-			onClick={async () => {
-				await signOut();
-				// Inside the desktop app, signing out here signs it out too.
-				await desktop()
-					?.signOut()
-					.catch(() => {});
-				await router.invalidate();
-				await navigate({ to: "/" });
-			}}
-		>
-			Sign out
-		</Button>
+		</SettingsSection>
 	);
 }

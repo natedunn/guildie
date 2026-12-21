@@ -31,7 +31,9 @@ For each guildmate seen in the last `activeDays`: skip if they can't use it
 (class, armor/weapon type at their level, more than `levelsAhead` levels
 away, already worn or Unique already worn, an `unlessChosen` weapon type they
 didn't list). Spec = tree with most points (under
-`minSpecPoints`: `DEFAULT_TREE`); a second tree with 10+ is the second spec.
+`minSpecPoints`: `DEFAULT_TREE`) in the main spec's build; the second spec is
+the off spec's build (dual spec, `buildsOf`: the player's `mainSpec`, else
+talent group 1, never the build in use), else a second tree with 10+.
 Score = Σ weight × stat + armor and DPS terms; items whose stats are mostly
 useless to the spec (`minFit`) don't suit it; a stat the spec names
 (a player's whole own list, `fit`; else `stats`) always counts as useful
@@ -111,6 +113,10 @@ The two implementations must match exactly:
   pages show three). Build members with `memberForUpgrades` (it reads the
   claim), and when rules leave the call (helper.ts guild data) carry the
   custom specs along, or the addon can't find them.
+- Dual spec: build members through `specInputs` (upgradeProfiles.ts), which
+  picks the main and off builds and their two stat priorities. Never use
+  `profile.talentTrees` for a spec: it's the build in use, which flips when
+  the player swaps.
 - Preferred armor and weapon types (`ownedCharacters.gearPreference`) ride on
   the member (`armorPref`, `weaponPref`, ordered `armorPrefs`/`weaponPrefs`, `...Strict`; `gearPrefs`) and are
   read by `scoreItem` and `judge` in both TS and Lua (`preferred`): a rule

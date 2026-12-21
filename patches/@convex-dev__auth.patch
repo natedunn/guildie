@@ -1,3 +1,17 @@
+diff --git a/dist/components/oauth/_generated/component.d.ts b/dist/components/oauth/_generated/component.d.ts
+--- a/dist/components/oauth/_generated/component.d.ts
++++ b/dist/components/oauth/_generated/component.d.ts
+@@ -44,6 +44,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
+         }, null | {
+             encryptedPayload: string;
+         }, Name>;
++        deleteAccount: FunctionReference<"mutation", "internal", {
++            providerAccountId: string;
++            userId: string;
++        }, boolean, Name>;
+         getUserIdByAccount: FunctionReference<"query", "internal", {
+             providerAccountId: string;
+         }, string | null, Name>;
 diff --git a/dist/components/oauth/convex.config.d.ts b/dist/components/oauth/convex.config.d.ts
 index 267a3665416f7da0a17538431b1a1efd37334f69..28e5cc3f8f6074fc55f1212295e5a9716ce430f1 100644
 --- a/dist/components/oauth/convex.config.d.ts
@@ -24,6 +38,49 @@ index 1ebc5812297cff5421cc3819d988756167889124..8933cf319caf6baef8d9736f806c42db
      },
  });
  export default component;
+diff --git a/dist/components/oauth/provider.js b/dist/components/oauth/provider.js
+--- a/dist/components/oauth/provider.js
++++ b/dist/components/oauth/provider.js
+@@ -142,4 +142,24 @@ export const _internal_dangerous_createAccount = mutation({
+     returns: v.null(),
+     handler: async (ctx, args) => await dbHelpers.insertAccount(ctx, args),
+ });
++/**
++ * guildie patch: unlink a provider account when a player deletes their
++ * Guildie account, so no provider account id stays behind and signing in
++ * again later creates a fresh user instead of pointing at the deleted one.
++ */
++export const deleteAccount = mutation({
++    args: { providerAccountId: v.string(), userId: v.string() },
++    returns: v.boolean(),
++    handler: async (ctx, { providerAccountId, userId }) => {
++        const account = await ctx.db
++            .query("accounts")
++            .withIndex("providerAccountId", (q) => q.eq("providerAccountId", providerAccountId))
++            .unique();
++        if (!account || account.userId !== userId) {
++            return false;
++        }
++        await ctx.db.delete("accounts", account._id);
++        return true;
++    },
++});
+ //# sourceMappingURL=provider.js.map
+\ No newline at end of file
+diff --git a/dist/internal-types/components/oauth/_generated/component.d.ts b/dist/internal-types/components/oauth/_generated/component.d.ts
+--- a/dist/internal-types/components/oauth/_generated/component.d.ts
++++ b/dist/internal-types/components/oauth/_generated/component.d.ts
+@@ -44,6 +44,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
+         }, null | {
+             encryptedPayload: string;
+         }, Name>;
++        deleteAccount: FunctionReference<"mutation", "internal", {
++            providerAccountId: string;
++            userId: string;
++        }, boolean, Name>;
+         getUserIdByAccount: FunctionReference<"query", "internal", {
+             providerAccountId: string;
+         }, string | null, Name>;
 diff --git a/dist/internal-types/components/oauth/convex.config.d.ts b/dist/internal-types/components/oauth/convex.config.d.ts
 index 267a3665416f7da0a17538431b1a1efd37334f69..28e5cc3f8f6074fc55f1212295e5a9716ce430f1 100644
 --- a/dist/internal-types/components/oauth/convex.config.d.ts

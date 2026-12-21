@@ -151,9 +151,13 @@ export const viewer = query({
 			slug: g.slug,
 			memberCount: g.memberCount,
 			faction: g.faction,
-			// Settings → Guilds: owners (the guild master's player) can change who sees it.
+			// Settings → Guilds: owners (the guild master's player) can change who sees it;
+			// any member can refresh guild data from Blizzard.
 			isOwner: g.ownerId === user._id,
 			visibility: g.visibility,
+			rosterSyncedAt: g.rosterSyncedAt,
+			syncRequestedAt: g.syncRequestedAt,
+			lastSyncError: g.lastSyncError,
 		}));
 		return { ...user, characters, guilds };
 	},

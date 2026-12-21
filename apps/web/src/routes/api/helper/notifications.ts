@@ -5,7 +5,7 @@ import { appVersion, bearerToken, convex, errorResponse, json } from "@/lib/help
 // POST /api/helper/notifications (Bearer token): the Windows app, every
 // minute. Notifications to show as system notifications, each handed out
 // once. Body (optional): { optIn: ["itemsMailed"], live: "receiving" }: the
-// live sync state (app 0.4.4+), and the opt-in kinds the app
+// live sync state (app 0.4.8+), and the opt-in kinds the app
 // shows (shared/notifications.ts CHANNELS). -> { notifications: [{ id, text,
 // link }] } (link: a path on the site), or 401. Also where the site learns
 // which version each device runs (X-Guildie-App).

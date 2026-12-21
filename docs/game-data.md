@@ -251,7 +251,9 @@ Dungeon quest). What catches up by itself:
 - **Items** (`convex/items.ts`): the site saves each item's tooltip from
   Blizzard and scores upgrades from it. A daily cron looks up again the 500
   items saved longest ago, once they're over 30 days old, so a changed item
-  is right within a month or so. Items Blizzard 404s on keep what we have.
+  is right within a month or so. Items Blizzard 404s on (raid drops, for one)
+  follow the gear characters wear: a newer logout with different lines updates them
+  (`shared/itemHints.ts`).
   To fix particular items now (ids from the hotfix notes, on Wowhead):
   `npx convex run items:syncBatch '{"itemIds":[1234,5678]}'` (add `--prod`).
 - **Dungeon quests**: the weekly sync replaces each dungeon's list from

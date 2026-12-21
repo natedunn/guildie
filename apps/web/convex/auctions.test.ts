@@ -7,11 +7,13 @@ import {
 	homesOf,
 	housesToMirror,
 	money,
+	nameMatch,
 	neutralHouse,
 	parseRuleset,
 	pickHouses,
 	pickItem,
 	priceFromRow,
+	rankByName,
 	samePrice,
 } from "./shared/auctions.ts";
 
@@ -149,4 +151,26 @@ test("pickItem: an exact name wins over a lone loose match", () => {
 		itemId: 14047,
 		name: "Runecloth",
 	});
+});
+
+test("a name search keeps items with every word, the exact name first", () => {
+	const hits = [
+		{ name: "White Spider Meat", listings: 717 },
+		{ name: "Craftsman's Writ: White Bandit Mask", listings: 55 },
+		{ name: "Bandit Boots", listings: 52 },
+		{ name: "White Bandit Mask", listings: 12 },
+		{ name: "Pattern: White Bandit Mask", listings: 9 },
+	];
+	const ranked = rankByName("white bandit mask", hits, (a, b) => b.listings - a.listings).map((h) => h.name);
+	assert.deepEqual(ranked, ["White Bandit Mask", "Craftsman's Writ: White Bandit Mask", "Pattern: White Bandit Mask"]);
+	// The last word may be half typed, and case and punctuation don't matter.
+	assert.equal(nameMatch("white band", "White Bandit Mask"), 1);
+	assert.equal(nameMatch("craftsman's writ", "Craftsman's Writ: White Bandit Mask"), 1);
+	assert.equal(nameMatch("craftsman writ", "Craftsman's Writ: White Bandit Mask"), 1);
+	assert.equal(nameMatch("WHITE bandit MASK", "White Bandit Mask"), 0);
+	// Nothing has every word: every hit, in order.
+	assert.deepEqual(
+		rankByName("white bandit gloves", hits.slice(0, 3), (a, b) => b.listings - a.listings).map((h) => h.name),
+		["White Spider Meat", "Craftsman's Writ: White Bandit Mask", "Bandit Boots"],
+	);
 });

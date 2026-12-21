@@ -14,7 +14,11 @@ test("data literals only, strings escaped", () => {
 
 test("a name can't break out of its string", () => {
 	const lua = toLua({ name: '"]=1} os.exit() --\n' });
-	assert.equal(lua, '{["name"]="\\"]=1} os.exit() --\\10"}');
+	assert.equal(lua, '{["name"]="\\"]=1} os.exit() --\\010"}');
+});
+
+test("a control character followed by digits keeps its own escape", () => {
+	assert.equal(toLua("Line one\n2nd\t99"), '"Line one\\0102nd\\00999"');
 });
 
 test("file header", () => {
