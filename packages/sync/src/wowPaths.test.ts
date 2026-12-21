@@ -14,13 +14,19 @@ function install(wow: string) {
 	return wow;
 }
 
+// On Windows join() writes "\\"; only the folders matter here.
+const slashes = (path: string) => path.replaceAll("\\", "/");
+
 test("Windows and macOS: the usual folders", () => {
 	assert.equal(
 		defaultWowFolders({ platform: "win32", home: "C:\\Users\\x" })[0],
 		"C:\\Program Files (x86)\\World of Warcraft",
 	);
 	const mac = defaultWowFolders({ platform: "darwin", home: "/Users/x" });
-	assert.deepEqual(mac.slice(0, 2), ["/Applications/World of Warcraft", "/Users/x/Applications/World of Warcraft"]);
+	assert.deepEqual(mac.slice(0, 2).map(slashes), [
+		"/Applications/World of Warcraft",
+		"/Users/x/Applications/World of Warcraft",
+	]);
 	assert.deepEqual(wowCandidates("/somewhere/wow", { platform: "linux", home: "/nowhere" }), ["/somewhere/wow"]);
 });
 
@@ -60,7 +66,7 @@ test("Linux: WoW in Wine, Lutris, Bottles and Steam prefixes", () => {
 	);
 	// ~/.steam/steam -> ~/.local/share/Steam, as Steam sets it up: found once.
 	mkdirSync(join(home, ".steam"));
-	symlinkSync(join(home, ".local", "share", "Steam"), join(home, ".steam", "steam"));
+	symlinkSync(join(home, ".local", "share", "Steam"), join(home, ".steam", "steam"), "junction");
 	// A prefix without WoW, and a ~/Games folder that isn't a prefix.
 	mkdirSync(join(home, "Games", "other", "drive_c"), { recursive: true });
 	mkdirSync(join(home, "Games", "notes"), { recursive: true });

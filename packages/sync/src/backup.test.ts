@@ -163,8 +163,13 @@ test("folders and files in another case are found and restored in place", () => 
 	put(join(account, "Config-Cache.wtf"), "changed since");
 	restoreBackup(found.dir, unpackBackup(packBackup(collected).body), undo);
 	assert.equal(readFileSync(join(account, "Config-Cache.wtf"), "utf8"), "mine");
-	// Replaced, not written beside it under another spelling.
-	assert.deepEqual(readdirSync(account).sort(), ["Config-Cache.wtf", "Forever", "savedvariables"]);
+	// Replaced, not written beside it under another spelling (Windows renames it to the backup's).
+	assert.deepEqual(
+		readdirSync(account)
+			.map((name) => name.toLowerCase())
+			.sort(),
+		["config-cache.wtf", "forever", "savedvariables"],
+	);
 	undoRestore(undo);
 	assert.equal(readFileSync(join(account, "Config-Cache.wtf"), "utf8"), "changed since");
 });
