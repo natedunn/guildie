@@ -759,7 +759,12 @@ export default defineSchema({
 		 * Optional: items saved before it get it from `items.backfillDescriptions`.
 		 */
 		description: v.optional(v.string()),
+		/** Last looked up, whether or not anything new came back. */
 		syncedAt: v.number(),
+		/** When `tooltip` was read: from Blizzard's item data, or the logout of the character wearing it. */
+		tooltipAt: v.optional(v.number()),
+		/** Blizzard's item endpoint 404s on it, so worn gear keeps it current (shared/itemHints.ts). Absent: not known yet. */
+		unlisted: v.optional(v.boolean()),
 	})
 		.index("by_itemId", ["itemId"])
 		// The daily refresh, oldest first (items.refreshStale).

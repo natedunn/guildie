@@ -15,6 +15,7 @@ import { rosterPatch } from "./shared/characters";
 import { dungeonOfKillStatistic } from "./shared/dungeons";
 import { keepBuild } from "./shared/fishing";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
+import { asNew } from "./shared/itemHints";
 import { FLAVORS, type Region } from "./shared/wow";
 
 // Roster sync (hourly cron + on demand) and per-character profile sync.
@@ -398,7 +399,8 @@ export const syncCharacter = internalAction({
 						itemId: i.item.id,
 						name: i.name,
 						quality: i.quality.type,
-						tooltip: tooltipLines(i),
+						tooltip: tooltipLines(asNew(i)),
+						at: profile.data.last_login_timestamp,
 					})),
 				});
 			}

@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import { appToken, blizzardGet } from "./blizzard";
 import type { vTooltipLine } from "./schema";
+import { newerHint } from "./shared/itemHints";
 import { itemDescription } from "./shared/search";
 
 // Forever items we show (equipped gear, crafted items, reagents): name,
@@ -18,6 +19,8 @@ type Display = { display_string?: string; color?: { r: number; g: number; b: num
 export type ItemPreview = {
 	binding?: { name?: string };
 	unique_equipped?: string;
+	/** A Unique-Equipped category items share: "Unique-Equipped: Band of Don (1)". */
+	limit_category?: string;
 	inventory_type?: { type?: string; name?: string };
 	item_class?: { id?: number; name?: string };
 	item_subclass?: { name?: string };
@@ -58,6 +61,7 @@ export function tooltipLines(p: ItemPreview): Line[] {
 	};
 	push(p.binding?.name);
 	push(p.unique_equipped);
+	push(p.limit_category);
 	const equipSlot = p.inventory_type?.type && p.inventory_type.type !== "NON_EQUIP" ? p.inventory_type.name : undefined;
 	if (p.container_slots?.display_string) push(p.container_slots.display_string);
 	else if (equipSlot) push(equipSlot, { right: p.is_subclass_hidden ? undefined : p.item_subclass?.name });
@@ -93,10 +97,32 @@ export const tooltip = query({
 	},
 });
 
-/** Which of these items we don't have yet (or have stale). */
+/**
+ * What we already know about an item from elsewhere (an equipped item's name
+ * and quality). Blizzard's item endpoint 404s for many Forever items whose
+ * icons exist, so these fill in the row then. `at`: when it was read, for
+ * hints that may replace an older tooltip (shared/itemHints.ts).
+ */
+const vHint = v.object({
+	itemId: v.number(),
+	name: v.optional(v.string()),
+	quality: v.optional(v.string()),
+	tooltip: v.optional(
+		v.array(v.object({ left: v.string(), right: v.optional(v.string()), color: v.optional(v.string()) })),
+	),
+	at: v.optional(v.number()),
+});
+
+/** Which of these items we don't have yet (or have stale, or a hint knows better). */
 export const missing = internalQuery({
-	args: { itemIds: v.array(v.number()), olderThan: v.optional(v.number()), refetchEmpty: v.optional(v.boolean()) },
-	handler: async (ctx, { itemIds, olderThan, refetchEmpty }) => {
+	args: {
+		itemIds: v.array(v.number()),
+		olderThan: v.optional(v.number()),
+		refetchEmpty: v.optional(v.boolean()),
+		hints: v.optional(v.array(vHint)),
+	},
+	handler: async (ctx, { itemIds, olderThan, refetchEmpty, hints }) => {
+		const hintOf = new Map((hints ?? []).map((h) => [h.itemId, h]));
 		const out: number[] = [];
 		for (const itemId of new Set(itemIds)) {
 			const row = await ctx.db
@@ -105,7 +131,12 @@ export const missing = internalQuery({
 				.unique();
 			// Gear saved before hints carried tooltips has none; refetch it when a
 			// hint can fill it in (trade goods legitimately have no lines).
-			if (!row || (refetchEmpty && row.tooltip.length === 0) || (olderThan !== undefined && row.syncedAt < olderThan))
+			if (
+				!row ||
+				(refetchEmpty && row.tooltip.length === 0) ||
+				(olderThan !== undefined && row.syncedAt < olderThan) ||
+				newerHint(row, hintOf.get(itemId))
+			)
 				out.push(itemId);
 		}
 		return out;
@@ -131,20 +162,6 @@ export const qualities = internalQuery({
 const BATCH = 20;
 const BATCH_STAGGER_MS = 2_000;
 
-/**
- * What we already know about an item from elsewhere (an equipped item's name
- * and quality). Blizzard's item endpoint 404s for many Forever items whose
- * icons exist, so these fill in the row then.
- */
-const vHint = v.object({
-	itemId: v.number(),
-	name: v.optional(v.string()),
-	quality: v.optional(v.string()),
-	tooltip: v.optional(
-		v.array(v.object({ left: v.string(), right: v.optional(v.string()), color: v.optional(v.string()) })),
-	),
-});
-
 /** Fetch the given items we don't have yet, in staggered batches. */
 export const ensure = internalAction({
 	args: { itemIds: v.array(v.number()), hints: v.optional(v.array(vHint)) },
@@ -152,6 +169,7 @@ export const ensure = internalAction({
 		const due: number[] = await ctx.runQuery(internal.items.missing, {
 			itemIds,
 			refetchEmpty: hints?.some((h) => h.tooltip?.length) ?? false,
+			hints: hints?.filter((h) => h.at !== undefined),
 		});
 		const hintOf = new Map((hints ?? []).map((h) => [h.itemId, h]));
 		for (let i = 0; i < due.length; i += BATCH) {
@@ -230,7 +248,15 @@ export const syncBatch = internalAction({
 					unavailable.push(itemId);
 					return null;
 				}
-				return { itemId, name: hint.name, quality: hint.quality ?? "COMMON", icon, tooltip: hint.tooltip ?? [] };
+				return {
+					itemId,
+					name: hint.name,
+					quality: hint.quality ?? "COMMON",
+					icon,
+					tooltip: hint.tooltip ?? [],
+					tooltipAt: hint.at ?? Date.now(),
+					unlisted: true,
+				};
 			}
 			return {
 				itemId,
@@ -239,6 +265,8 @@ export const syncBatch = internalAction({
 				icon: media.ok ? media.data.assets?.find((a) => a.key === "icon")?.value : undefined,
 				kind: item.data.item_subclass?.name,
 				tooltip: tooltipLines(item.data.preview_item ?? {}),
+				tooltipAt: Date.now(),
+				unlisted: false,
 			};
 		}
 	},
@@ -308,7 +336,7 @@ export const refreshStale = internalAction({
 	},
 });
 
-/** Count these items as just looked up, keeping what we have. */
+/** Blizzard 404s on these: count them as just looked up, keeping what we have. */
 export const touch = internalMutation({
 	args: { itemIds: v.array(v.number()) },
 	handler: async (ctx, { itemIds }) => {
@@ -318,7 +346,7 @@ export const touch = internalMutation({
 				.query("items")
 				.withIndex("by_itemId", (q) => q.eq("itemId", itemId))
 				.unique();
-			if (row) await ctx.db.patch(row._id, { syncedAt: now });
+			if (row) await ctx.db.patch(row._id, { syncedAt: now, unlisted: true });
 		}
 	},
 });
@@ -333,6 +361,8 @@ export const save = internalMutation({
 				icon: v.optional(v.string()),
 				kind: v.optional(v.string()),
 				tooltip: v.array(v.object({ left: v.string(), right: v.optional(v.string()), color: v.optional(v.string()) })),
+				tooltipAt: v.number(),
+				unlisted: v.boolean(),
 			}),
 		),
 	},
@@ -343,7 +373,9 @@ export const save = internalMutation({
 				.query("items")
 				.withIndex("by_itemId", (q) => q.eq("itemId", item.itemId))
 				.unique();
-			const row = { ...item, description: itemDescription(item.tooltip), syncedAt: now };
+			// A hint doesn't know the kind: keep the one we had.
+			const kind = item.kind ?? existing?.kind;
+			const row = { ...item, kind, description: itemDescription(item.tooltip), syncedAt: now };
 			if (existing) await ctx.db.replace(existing._id, row);
 			else await ctx.db.insert("items", row);
 		}

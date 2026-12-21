@@ -32,6 +32,8 @@ export type ItemInfo = {
 	classes?: number[];
 	/** Unique or Unique-Equipped: one at a time. */
 	unique?: boolean;
+	/** A Unique-Equipped category it shares with other items ("Band of Don"): only one of them worn at a time. */
+	limit?: string;
 };
 
 /** The tooltip's slot line ("Two-Hand", "Back") to the game's equip location. */
@@ -180,6 +182,7 @@ export function itemInfoFromTooltip(lines: { left: string; right?: string }[]): 
 	let reqLevel: number | undefined;
 	let classes: number[] | undefined;
 	let unique = false;
+	let limit: string | undefined;
 	for (const { left, right } of lines) {
 		const text = left.trim();
 		if (!info && SLOT_NAMES[text]) {
@@ -208,6 +211,9 @@ export function itemInfoFromTooltip(lines: { left: string; right?: string }[]): 
 			classes = m[1].split(/,\s*/).flatMap((name) => CLASS_BY_NAME.get(name) ?? []);
 		} else if (/^Unique(-Equipped)?( \(\d+\))?$/.test(text)) {
 			unique = true;
+		} else if ((m = text.match(/^Unique-Equipped: (.+) \(1\)$/))) {
+			unique = true;
+			limit = m[1];
 		} else if (text.startsWith("Equip: ")) {
 			for (const [re, key] of EQUIP_LINES) {
 				const e = text.match(re);
@@ -228,5 +234,6 @@ export function itemInfoFromTooltip(lines: { left: string; right?: string }[]): 
 	if (reqLevel !== undefined) info.reqLevel = reqLevel;
 	if (classes?.length) info.classes = classes;
 	if (unique) info.unique = true;
+	if (limit) info.limit = limit;
 	return info;
 }

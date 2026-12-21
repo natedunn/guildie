@@ -110,6 +110,11 @@ export type UpgradeMember = {
 	 */
 	worn?: number[];
 	/**
+	 * Unique-Equipped category (ItemInfo.limit) -> the ring or trinket slot
+	 * with the one they wear: another of it can only replace that one.
+	 */
+	limits?: Record<string, number>;
+	/**
 	 * The player's preferred body armor type (armor subclass, cloth 1 ... plate 4):
 	 * other types count less, or (strict) aren't suggested. Replaces "the best
 	 * they can wear from `preferBestFrom`".
@@ -720,8 +725,17 @@ export function usableAt(
 }
 
 /** What the item would replace: its score and which slots. */
-export function baseline(item: ItemInfo, slots: Record<number, number>, th: boolean | undefined, offHand: boolean) {
+export function baseline(
+	item: ItemInfo,
+	slots: Record<number, number>,
+	th: boolean | undefined,
+	offHand: boolean,
+	limits?: Record<string, number>,
+) {
 	const at = (s: number) => slots[s] ?? 0;
+	const shared = item.limit !== undefined ? limits?.[item.limit] : undefined;
+	if (shared !== undefined && SLOTS_BY_INV_TYPE[item.invType].includes(shared))
+		return { base: at(shared), against: [shared] };
 	switch (item.invType) {
 		case "FINGER":
 			return at(11) <= at(12) ? { base: at(11), against: [11] } : { base: at(12), against: [12] };
@@ -755,7 +769,7 @@ function gainFor(item: ItemInfo, m: UpgradeMember, specKey: string, slots: Recor
 	for (const offHand of options) {
 		const s = scoreItem(item, spec.w, m.level, cls, rules, offHand, m);
 		if (!suits({ ...s, stat: fitOf(item, spec, rules, s.stat) }, rules)) continue;
-		const { base, against } = baseline(item, slots, m.th, offHand);
+		const { base, against } = baseline(item, slots, m.th, offHand, m.limits);
 		const gain = (s.score - base) / Math.max(base, rules.minBase);
 		const empty = against.every((slot) => slots[slot] === undefined);
 		if (!best || gain > best.gain) best = { gain, net: s.score - base, against, off: s.off, empty };
@@ -981,6 +995,16 @@ export function wornKeys(items: WornItem[], stats: string[] | undefined) {
 	return keys;
 }
 
+/** Where their Unique-Equipped category rings and trinkets are (UpgradeMember.limits). */
+export function wornLimits(items: WornItem[]) {
+	const limits: Record<string, number> = {};
+	for (const { slot, info } of items) {
+		const n = SLOT_NUMBERS[slot];
+		if (info?.limit && n >= 11 && n <= 14) limits[info.limit] = n;
+	}
+	return limits;
+}
+
 /** A guild member's compact profile for upgrade checks, or undefined if nothing's known (no gear read). */
 export function upgradeMember(
 	c: {
@@ -1016,6 +1040,7 @@ export function upgradeMember(
 	const main = c.equipment.find((i) => i.slot === "MAIN_HAND");
 	const worn = [...new Set(c.equipment.filter((i) => SLOT_NUMBERS[i.slot]).map((i) => i.itemId))];
 	const keys = wornKeys(c.equipment, rules.specs[specs.spec]?.stats);
+	const limits = wornLimits(c.equipment);
 	return {
 		name: c.name,
 		classId: c.classId,
@@ -1029,6 +1054,7 @@ export function upgradeMember(
 		...(specs.spec2 ? { slots2: wornScores(c.equipment, c.level, c.classId, specs.spec2, rules, prefs) } : {}),
 		...(main?.info?.invType === "2HWEAPON" ? { th: true } : {}),
 		...(worn.length ? { worn } : {}),
+		...(Object.keys(limits).length ? { limits } : {}),
 		...(Object.keys(keys).length ? { keys } : {}),
 		...(c.dismissed?.length ? { dismissed: c.dismissed } : {}),
 	};

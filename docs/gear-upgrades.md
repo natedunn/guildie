@@ -49,7 +49,8 @@ An item is out if:
 - it lists classes and theirs isn't one ("Classes: Rogue"),
 - their class can never use its armor or weapon type,
 - they already wear it (a second ring, trinket or one-hander aside), or it's
-  Unique and they wear one,
+  Unique and they wear one (another ring or trinket of the same
+  Unique-Equipped category is compared with the one they wear),
 - it's a weapon type their class has but doesn't use, unless they list it
   among their preferred weapon types (`unlessChosen`: a hunter's thrown
   weapons, which turn off Auto Shot and their shots), or
