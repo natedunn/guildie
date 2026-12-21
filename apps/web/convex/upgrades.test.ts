@@ -483,6 +483,31 @@ test("real weights: white and grey armor, armor types, a hunter's thrown weapons
 	assert.equal(judge(knife, member(1, 16, "Arms", []), r)?.kind, "upgrade");
 });
 
+test("Unique-Equipped categories: read from the tooltip, and where one is worn", () => {
+	const ring = (line: string) => itemInfoFromTooltip([{ left: line }, { left: "Finger" }, { left: "+10 Stamina" }]);
+	const don = ring("Unique-Equipped: Band of Don (1)");
+	assert.equal(don?.limit, "Band of Don");
+	assert.equal(don?.unique, true);
+	const pair = ring("Unique-Equipped: Pair (2)");
+	assert.equal(pair?.limit, undefined, "two may be worn: no limit");
+	assert.equal(pair?.unique, undefined);
+	const m = upgradeMember(
+		{
+			name: "Don",
+			classId: 5,
+			level: 60,
+			seenMs: 0,
+			talentTrees: [],
+			equipment: [
+				{ slot: "FINGER_1", itemId: 1, name: "Plain", quality: "RARE", info: ring("Unique") },
+				{ slot: "FINGER_2", itemId: 19325, name: "Don Julio's Band", quality: "EPIC", info: don },
+			],
+		},
+		upgradeRules(),
+	)!;
+	assert.deepEqual(m.limits, { "Band of Don": 12 });
+});
+
 test("worn gear: two-hander flag, unique ids, estimates for unknown items", () => {
 	const r = upgradeRules();
 	const m = upgradeMember(

@@ -219,9 +219,13 @@ function U.usableAt(item, m, rules, itemID)
 end
 
 --- What the item would replace: base score, slots compared against.
-function U.baseline(item, slots, th, offHand)
+--- `limits`: Unique-Equipped category -> the slot with the one they wear,
+--- which another of that category has to replace.
+function U.baseline(item, slots, th, offHand, limits)
     local function at(s) return slots[s] or 0 end
     local t = item.invType
+    local shared = item.limit and limits and limits[item.limit]
+    if shared and contains(SLOTS_BY_INV_TYPE[t], shared) then return at(shared), { shared } end
     if t == "FINGER" then
         if at(11) <= at(12) then return at(11), { 11 } end
         return at(12), { 12 }
@@ -253,7 +257,7 @@ local function gainFor(item, m, specKey, slots, rules)
     for _, offHand in ipairs(options) do
         local score, stat, total, off = U.scoreItem(item, spec.w, m.level, cls, rules, offHand, m)
         if U.suits(score, U.fitOf(item, spec, rules, stat), total, rules) then
-            local base, against = U.baseline(item, slots, m.th, offHand)
+            local base, against = U.baseline(item, slots, m.th, offHand, m.limits)
             local gain = (score - base) / math.max(base, rules.minBase)
             local empty = true
             for _, slot in ipairs(against) do
@@ -502,6 +506,7 @@ function U.readItem(link, lines)
     local classesPattern = patternOf(ITEM_CLASSES_ALLOWED, "Classes: %s")
     local unique = { [ITEM_UNIQUE or "Unique"] = true, [ITEM_UNIQUE_EQUIPPABLE or "Unique-Equipped"] = true }
     local uniqueMultiple = patternOf(ITEM_UNIQUE_MULTIPLE, "Unique (%d)")
+    local limitPattern = patternOf(ITEM_LIMIT_CATEGORY, "Unique-Equipped: %s (%d)")
     for i, text in ipairs(lines or {}) do
         if i > 1 and type(text) == "string" then
             local classes = text:match(classesPattern)
@@ -513,6 +518,9 @@ function U.readItem(link, lines)
                 end
             elseif unique[text] or text:match(uniqueMultiple) then
                 item.unique = true
+            elseif text:match(limitPattern) then
+                -- Only one of the category at a time ("(1)"); more is no limit here.
+                if text:match("%((%d+)%)$") == "1" then item.unique, item.limit = true, text:match(limitPattern) end
             elseif not fromApi then
                 -- No GetItemStats: read the (English) tooltip instead.
                 local value, statName = text:match("^([%+%-]%d+) (.+)$")
@@ -547,7 +555,7 @@ function U.liveMember(m, rules, level, read)
     local cls = rules.classes[m.classId]
     local spec, spec2 = rules.specs[m.spec], m.spec2 and m.slots2 and rules.specs[m.spec2]
     if not cls or not spec then return live end
-    local slots, slots2, keys, worn = {}, spec2 and {} or nil, {}, {}
+    local slots, slots2, keys, worn, limits = {}, spec2 and {} or nil, {}, {}, {}
     local th = nil
     for slot = 1, 18 do
         if slot ~= 4 then
@@ -566,17 +574,22 @@ function U.liveMember(m, rules, level, read)
                         if v ~= 0 then values[k], any = v, true end
                     end
                     if any then keys[slot] = values end
+                    if item.limit and slot >= 11 and slot <= 14 then limits[item.limit] = slot end
                     if slot == 16 and item.invType == "2HWEAPON" then th = true end
                 else
                     slots[slot] = m.slots and m.slots[slot]
                     if spec2 then slots2[slot] = m.slots2[slot] end
                     keys[slot] = m.keys and m.keys[slot]
+                    for category, at in pairs(m.limits or {}) do
+                        if at == slot then limits[category] = slot end
+                    end
                     if slot == 16 then th = m.th end
                 end
             end
         end
     end
     live.slots, live.slots2, live.keys, live.worn, live.th = slots, slots2, keys, worn, th
+    live.limits = limits
     return live
 end
 
