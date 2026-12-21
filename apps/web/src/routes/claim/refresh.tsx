@@ -7,7 +7,7 @@ import { OnboardingCard, stepsOf } from "@/components/onboarding";
 import { Button } from "@/components/ui/button";
 import { startClaim } from "@/lib/claim";
 
-// "Refresh my characters" from the Windows app (bridge refreshCharacters):
+// "Refresh my characters" from the desktop app (bridge refreshCharacters):
 // the app opens this page in the player's browser, because the Battle.net
 // hop can't run in the app's window. Signed in: straight to Battle.net and
 // back to Settings. Signed out: sign-in, which re-reads the characters anyway.

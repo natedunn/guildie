@@ -15,7 +15,7 @@ import { backupsToPrune, isCharacterFolder, isSha256, isWowAccountName, MAX_BACK
 import { presign } from "./shared/r2Sign";
 import { requireUserId } from "./users";
 
-// UI backups: the Windows app backs up a player's WoW: Forever UI and addon
+// UI backups: the desktop app backs up a player's WoW: Forever UI and addon
 // settings (packages/sync/src/backup.ts) after the game closes, and restores
 // one on another computer. The files live in R2 (private bucket
 // `guildie-backups`, under R2_BACKUPS_PREFIX); Convex keeps the list

@@ -2,7 +2,7 @@ import { api } from "@convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { appVersion, bearerToken, convex, errorResponse, json } from "@/lib/helper-api";
 
-// POST /api/helper/notifications (Bearer token): the Windows app, every
+// POST /api/helper/notifications (Bearer token): the desktop app, every
 // minute. Notifications to show as system notifications, each handed out
 // once. Body (optional): { optIn: ["itemsMailed"], live: "receiving" }: the
 // live sync state (app 0.4.8+), and the opt-in kinds the app

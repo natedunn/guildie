@@ -1,11 +1,11 @@
 name: Bug
-description: Something on guildie.club, in the Windows app or in the addon doesn't work right.
+description: Something on guildie.club, in the desktop app or in the addon doesn't work right.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Don't paste upload tokens (`gld_...`), sign-in codes or anything from `%APPDATA%\guildie` except the log lines below.
+        Thanks for reporting. Don't paste upload tokens (`gld_...`), sign-in codes or anything from the app's settings folder (`%APPDATA%\guildie` on Windows) except the log lines below.
   - type: dropdown
     id: where
     attributes:
@@ -13,7 +13,7 @@ body:
       multiple: true
       options:
         - Website (guildie.club)
-        - Windows app
+        - Desktop app
         - Addon (in game)
         - Sign-in or claiming characters
         - Not sure

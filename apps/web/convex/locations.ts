@@ -10,7 +10,7 @@ import { mapHint } from "./shared/mapHint";
 import { POSITION_MAPS } from "./shared/worldMap";
 import { requireUserId } from "./users";
 
-// The guild map: where guildmates are in game. The Windows app sends the
+// The guild map: where guildmates are in game. The desktop app sends the
 // player's position every couple of minutes while live sync reads the game
 // (apps/desktop connection.ts sendLocation, from the addon's live record);
 // guildmates see it on the guild's Map page. On unless the player hides it

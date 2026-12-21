@@ -54,7 +54,7 @@ const NAV_GROUPS: { title: string; items: SettingsNavItem[] }[] = [
 		title: "Desktop & game",
 		items: [
 			{ to: "/settings/addon", label: "Addon", icon: PuzzleIcon, exact: true },
-			{ to: "/settings/app", label: "Windows app", shortLabel: "App", icon: ComputerIcon, exact: false },
+			{ to: "/settings/app", label: "Desktop app", shortLabel: "App", icon: ComputerIcon, exact: false },
 		],
 	},
 	{

@@ -2,7 +2,7 @@ import { api } from "@convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { bearerToken, convex, errorResponse, json } from "@/lib/helper-api";
 
-// POST /api/helper/location: the Windows app says where the player is, for
+// POST /api/helper/location: the desktop app says where the player is, for
 // the guild map (convex/locations.ts). Body: { guid, zone?, subzone?, map?, x?, y? }
 // (packages/sync api.ts Location). 200 { saved }.
 

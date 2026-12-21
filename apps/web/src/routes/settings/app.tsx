@@ -7,15 +7,23 @@ import { SectionTitle } from "@/components/page-header";
 import { SettingsKVList, SettingsKVRow, SettingsSection } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
 import { AllReleasesLink, WhatsNew } from "@/components/whats-new";
-import { desktop, type UpdateState, useDesktopStatus, useInDesktopApp } from "@/lib/desktop";
+import {
+	type DesktopPlatform,
+	DOWNLOADS,
+	desktop,
+	type UpdateState,
+	useDesktopPlatform,
+	useDesktopStatus,
+	useInDesktopApp,
+} from "@/lib/desktop";
 import { ago } from "@/lib/format";
 import { markSeen } from "@/lib/release-notes";
 
-// Settings → Windows app: app version & updates (or download on web),
+// Settings → Desktop app (Windows, macOS, Linux): app version & updates (or download on web),
 // connected computers, and the latest release notes (with link to All releases).
 // Experimental desktop features live under Settings → Experimental.
 export const Route = createFileRoute("/settings/app")({
-	head: () => ({ meta: [{ title: "Windows app · Settings · Guildie" }] }),
+	head: () => ({ meta: [{ title: "Desktop app · Settings · Guildie" }] }),
 	component: AppSettings,
 });
 
@@ -47,6 +55,7 @@ function AppSettings() {
 function ThisApp() {
 	const status = useDesktopStatus();
 	const app = desktop();
+	const platform = useDesktopPlatform() ?? "win";
 	const [checking, setChecking] = useState(false);
 	const update = status?.update;
 	const ready = update?.state === "ready" ? update.version : status?.updateReady;
@@ -71,20 +80,28 @@ function ThisApp() {
 		) : null;
 
 	return (
-		<SettingsSection title="Guildie for Windows" action={action}>
+		<SettingsSection title={`Guildie for ${DOWNLOADS[platform].name}`} action={action}>
 			<SettingsKVList>
 				<SettingsKVRow label="Version">
 					<span className="num">{app?.version ?? "Unknown"}</span>
 				</SettingsKVRow>
 				<SettingsKVRow label="Updates">
-					<UpdateLine update={update} ready={ready} />
+					<UpdateLine update={update} ready={ready} platform={platform} />
 				</SettingsKVRow>
 			</SettingsKVList>
 		</SettingsSection>
 	);
 }
 
-function UpdateLine({ update, ready }: { update?: UpdateState; ready?: string }) {
+/** Why a copy of the app can't update itself, and what to do about it. */
+const UPDATES_OFF: Record<DesktopPlatform, string> = {
+	win: "Off: this copy can't update itself. Install Guildie from guildie.club/download for automatic updates.",
+	mac: "Off: this copy can't update itself. Quit Guildie, move it to your Applications folder, and open it from there.",
+	linux:
+		"Off: this copy can't update itself. Run the Guildie AppImage from guildie.club/download (not an unpacked copy).",
+};
+
+function UpdateLine({ update, ready, platform }: { update?: UpdateState; ready?: string; platform: DesktopPlatform }) {
 	if (ready) return <span>Version {ready} is downloaded and ready</span>;
 	switch (update?.state) {
 		case "checking":
@@ -103,11 +120,7 @@ function UpdateLine({ update, ready }: { update?: UpdateState; ready?: string })
 				<span className="text-muted-foreground">Couldn't check {ago(update.checkedAt)}. Retries automatically.</span>
 			);
 		case "off":
-			return (
-				<span className="text-muted-foreground">
-					Off — install Guildie from the Windows app page on guildie.club for automatic updates.
-				</span>
-			);
+			return <span className="text-muted-foreground">{UPDATES_OFF[platform]}</span>;
 		default:
 			return <span className="text-muted-foreground">Checked automatically every hour</span>;
 	}
@@ -117,15 +130,15 @@ function GetTheApp() {
 	return (
 		<section className="surface-card p-5 text-[0.8125rem]">
 			<span aria-hidden className="streak" />
-			<SectionTitle>Guildie for Windows</SectionTitle>
+			<SectionTitle>The Guildie app</SectionTitle>
 			<p className="mt-1 text-muted-foreground">
 				Runs Guildie in its own window, installs and updates the WoW addon, and keeps your characters synced as you
 				play.
 			</p>
-			<DownloadAppButton className="mt-4">Get Guildie for Windows</DownloadAppButton>
+			<DownloadAppButton className="mt-4" />
 			<p className="mt-3 text-xs text-muted-foreground">
-				Run <span className="text-foreground">Guildie-Setup.exe</span> from the latest release. If Windows SmartScreen
-				warns about an unknown publisher, choose More info → Run anyway.
+				For Windows, with early alpha builds for macOS and Linux. If Windows SmartScreen warns about an unknown
+				publisher, choose More info → Run anyway.
 			</p>
 		</section>
 	);

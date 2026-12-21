@@ -1,7 +1,7 @@
 # Experimental sync without reloading
 
 The main Guildie addon exports complete character snapshots through a small amber
-square. The Windows app captures and uploads those snapshots through the existing
+square. The desktop app captures and uploads those snapshots through the existing
 authenticated endpoint. Normal SavedVariables sync remains active. This feature
 is opt-in on both sides. The one live value the app sends on is the player's
 position, for the guild map (see "The guild map" below); health and the rest

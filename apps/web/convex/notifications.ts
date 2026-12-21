@@ -14,7 +14,7 @@ import {
 } from "./shared/notifications";
 
 // Notifications: things that happened to a player's requests, for the site's
-// inbox, the Windows app (a system notification, helper.takeToasts) and the
+// inbox, the desktop app (a system notification, helper.takeToasts) and the
 // addon (a chat line at login, GuildieData.notifications). Each is written
 // once, with its text, when it happens.
 
@@ -232,7 +232,7 @@ export async function markRead(ctx: MutationCtx, userId: Id<"users">) {
 }
 
 /**
- * For the Windows app (helper.takeToasts): recent ones meant for the
+ * For the desktop app (helper.takeToasts): recent ones meant for the
  * desktop that no app has shown yet, marked shown. With the app on two
  * computers, whichever asks first shows it. `optIn`: the opt-in kinds this
  * app shows (CHANNELS desktop "optIn"); older apps send none.

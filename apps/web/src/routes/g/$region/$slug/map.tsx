@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 // per world map (shared/worldMap.ts): Azeroth, with every zone's border, and
 // Zephras Isle. A dot in the class color per character (their headshot while
 // they're in game), and the list of who was seen where and when beside it.
-// Positions come from the Windows app's live sync, every couple of minutes,
+// Positions come from the desktop app's live sync, every couple of minutes,
 // so only players who have it on are here. Hovering a dot or a row marks the
 // other; clicking a row picks that character out on the map (switching tab
 // if need be) until it's clicked again or dismissed with Escape.
@@ -214,7 +214,7 @@ type Hint = Exclude<
 	null | "hidden"
 >;
 
-/** Why you aren't on the map yet, from your Windows app's last check-in (locations.ts whyNotOnMap). */
+/** Why you aren't on the map yet, from your desktop app's last check-in (locations.ts whyNotOnMap). */
 function NotOnMap({ hint }: { hint: Hint }) {
 	const link = "text-foreground underline underline-offset-4";
 	return (
@@ -222,7 +222,7 @@ function NotOnMap({ hint }: { hint: Hint }) {
 			<span className="font-medium text-foreground">You're not on the map yet. </span>
 			{hint === "app" ? (
 				<>
-					Players show up while they play with the Guildie app for Windows and live sync on.{" "}
+					Players show up while they play with the Guildie desktop app and live sync on.{" "}
 					<Link to="/settings/app" className={link}>
 						Get the app
 					</Link>

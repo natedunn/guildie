@@ -15,7 +15,7 @@ import {
 import { type BackupStatus, desktop, useDesktopStatus } from "@/lib/desktop";
 import { ago } from "@/lib/format";
 
-// Settings → Experimental: UI backups. The Windows app backs up the player's
+// Settings → Experimental: UI backups. The desktop app backs up the player's
 // WoW: Forever UI and addon settings after the game closes and restores them
 // on another computer. On the web, the list only (restoring needs the app).
 
@@ -74,7 +74,7 @@ export function UiBackups({ inApp }: { inApp: boolean }) {
 					No backups yet.{" "}
 					{inApp
 						? "Turn on backups above, then log out of WoW."
-						: "Turn them on in the Guildie Windows app under Settings → Experimental."}
+						: "Turn them on in the Guildie desktop app under Settings → Experimental."}
 				</SettingsEmpty>
 			)}
 			{backups && backups.length > 0 && (
@@ -173,7 +173,7 @@ export function UiBackups({ inApp }: { inApp: boolean }) {
 			)}
 			{backups && backups.length > 0 && !inApp && (
 				<p className="text-xs text-muted-foreground">
-					Private to you. Open the Guildie Windows app on the computer you're setting up to restore.
+					Private to you. Open the Guildie desktop app on the computer you're setting up to restore.
 				</p>
 			)}
 			{error && (

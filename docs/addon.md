@@ -90,7 +90,7 @@ used); the account page lists them with Disconnect.
 - A 401 from `snapshot` or `guild-data` means the token was revoked (say from
   the account page): the helper and the app forget it and show "not connected".
 - `GET /api/helper/me` → `{ battletag, characters }` or 401.
-- `POST /api/helper/notifications` (the Windows app, every minute while
+- `POST /api/helper/notifications` (the desktop app, every minute while
   connected) → `{ notifications: [{ id, text, link }] }` or 401: recent
   notifications for the app to show, each handed out once (`link` is a path
   on the site; the app opens nothing else). See "Notifications".
@@ -438,7 +438,7 @@ What happened to a player's requests, written once with its text when it
 happens (`convex/notifications.ts`, text and channels in
 `shared/notifications.ts`), kept 60 days:
 
-| Kind             | When                                 | Site inbox | Windows app | In game |
+| Kind             | When                                 | Site inbox | Desktop app | In game |
 | ---------------- | ------------------------------------ | ---------- | ----------- | ------- |
 | `craftClaimed`   | someone claims your craft            | yes        | yes         | yes     |
 | `craftSent`      | the claimant marks it sent           | yes        | yes         | yes     |
@@ -448,11 +448,11 @@ happens (`convex/notifications.ts`, text and channels in
 
 - **Site:** Personal → Notifications (`/notifications`), unread count in the
   sidebar. Opening it marks everything read.
-- **Windows app:** asks `POST /api/helper/notifications` every minute while
+- **Desktop app:** asks `POST /api/helper/notifications` every minute while
   connected and shows each as a system notification; clicking opens the
   request. Only ones from the last 24 hours, unread, each once (with the app
   on two computers, the first to ask shows it). Opt-in kinds (`itemsMailed`)
-  only when the app asks for them (an experimental switch in Settings → App;
+  only when the app asks for them (an experimental switch in Settings → Experimental;
   apps/desktop/README.md, which also covers the app's reload reminders).
 - **In game:** `GuildieData.notifications`, unread ones from the last 7 days;
   the addon prints each once in chat at login or `/reload`

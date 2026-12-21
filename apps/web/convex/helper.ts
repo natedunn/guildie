@@ -97,7 +97,7 @@ export async function tokenOwner(ctx: QueryCtx, token: string) {
 }
 
 /**
- * For the Windows app, every minute: notifications to show as system
+ * For the desktop app, every minute: notifications to show as system
  * notifications, each once (notifications.ts takeToasts). null: unknown token.
  */
 export const takeToasts = mutation({

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { type DesktopPlatform, pickDownloads, type ReleaseWithAssets } from "./platform";
 
 // The app's release notes: each GitHub release's notes, which the release
 // workflow takes from CHANGELOG.md. Read from GitHub's public API (no token;
@@ -37,13 +38,13 @@ export function parseNotes(body: string): ReleaseNotes["sections"] {
 	return sections;
 }
 
-type GithubRelease = {
-	tag_name: string;
+type GithubRelease = ReleaseWithAssets & {
 	published_at: string;
 	body: string | null;
-	draft: boolean;
-	prerelease: boolean;
 };
+
+const releasesUrl = (perPage: number, page: number) =>
+	`https://api.github.com/repos/natedunn/guildie/releases?per_page=${perPage}&page=${page}`;
 
 /** One page of release notes, newest first; `more`: there's an older page. */
 export function useReleaseNotes(page = 1, perPage = 10) {
@@ -51,10 +52,7 @@ export function useReleaseNotes(page = 1, perPage = 10) {
 		queryKey: ["release-notes", page, perPage],
 		staleTime: 60 * 60_000,
 		queryFn: async (): Promise<{ releases: ReleaseNotes[]; more: boolean }> => {
-			const res = await fetch(
-				`https://api.github.com/repos/natedunn/guildie/releases?per_page=${perPage}&page=${page}`,
-				{ headers: { Accept: "application/vnd.github+json" } },
-			);
+			const res = await fetch(releasesUrl(perPage, page), { headers: { Accept: "application/vnd.github+json" } });
 			if (!res.ok) throw new Error(`GitHub ${res.status}`);
 			const releases = (await res.json()) as GithubRelease[];
 			return {
@@ -69,6 +67,30 @@ export function useReleaseNotes(page = 1, perPage = 10) {
 			};
 		},
 	});
+}
+
+/**
+ * A system's download: its link, "none" when no recent release has one, or
+ * undefined while that isn't known (still asking GitHub, or it didn't answer).
+ */
+export type DownloadLink = { href: string } | "none" | undefined;
+
+/** The newest download for each system, from the last few releases. */
+export function useDownloads(): { links: Record<DesktopPlatform, DownloadLink>; failed: boolean } {
+	const { data, isError } = useQuery({
+		queryKey: ["app-downloads"],
+		staleTime: 10 * 60_000,
+		queryFn: async () => {
+			const res = await fetch(releasesUrl(10, 1), { headers: { Accept: "application/vnd.github+json" } });
+			if (!res.ok) throw new Error(`GitHub ${res.status}`);
+			return pickDownloads((await res.json()) as ReleaseWithAssets[]);
+		},
+	});
+	const link = (os: DesktopPlatform): DownloadLink => {
+		const href = data?.[os];
+		return href ? { href } : data ? "none" : undefined;
+	};
+	return { links: { win: link("win"), mac: link("mac"), linux: link("linux") }, failed: isError };
 }
 
 const SEEN_KEY = "guildie:whats-new-seen";

@@ -4,7 +4,7 @@ import { SettingsEmpty } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/format";
 
-/** Settings → Windows app: computers signed in with the Guildie app. */
+/** Settings → Desktop app: computers signed in with the Guildie app. */
 export function HelperTokens() {
 	const tokens = useQuery(api.helper.listTokens);
 	const revoke = useMutation(api.helper.revokeToken);

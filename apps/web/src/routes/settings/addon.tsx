@@ -1,12 +1,20 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { OpenSourceNote } from "@/components/open-source-note";
 import { SectionTitle } from "@/components/page-header";
 import { SettingsKVList, SettingsKVRow, SettingsSection } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { type AddonInfo, type DesktopStatus, desktop, RELEASES, useInDesktopApp } from "@/lib/desktop";
+import {
+	type AddonInfo,
+	type DesktopPlatform,
+	type DesktopStatus,
+	desktop,
+	RELEASES,
+	useDesktopPlatform,
+	useInDesktopApp,
+} from "@/lib/desktop";
 import { ago } from "@/lib/format";
 import { compareVersions } from "@/lib/versions";
 
@@ -36,7 +44,7 @@ function GetTheApp() {
 			<SectionTitle>The Guildie addon</SectionTitle>
 			<p className="mt-1 text-muted-foreground">
 				Shows who in your guild needs an item right in its tooltip, and keeps your character synced as you play.
-				Installed and updated through the Guildie app for Windows.
+				Installed and updated through the Guildie app for Windows, macOS or Linux.
 			</p>
 			<Button className="mt-4" render={<Link to="/settings/app" />}>
 				Get the Guildie app
@@ -89,6 +97,7 @@ function ManageAddon() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const app = desktop();
+	const platform = useDesktopPlatform() ?? "win";
 	const run = async (action: () => Promise<AddonInfo | undefined> | Promise<void> | undefined) => {
 		setBusy(true);
 		setError(null);
@@ -211,6 +220,9 @@ function ManageAddon() {
 						</SettingsKVRow>
 					)}
 				</SettingsKVList>
+				{(!info.wowFolder || !info.hasForever) && (
+					<p className="mt-2.5 text-xs text-pretty text-muted-foreground">{WOW_FOLDER_HINT[platform]}</p>
+				)}
 			</SettingsSection>
 
 			<SettingsSection
@@ -304,6 +316,26 @@ function UninstallButton({
 		</Dialog.Root>
 	);
 }
+
+/** Where World of Warcraft usually is (the folder with _forever_ in it). */
+const WOW_FOLDER_HINT: Record<DesktopPlatform, ReactNode> = {
+	win: (
+		<>
+			Usually <span className="font-mono text-foreground">C:\Program Files (x86)\World of Warcraft</span>.
+		</>
+	),
+	mac: (
+		<>
+			Usually <span className="font-mono text-foreground">/Applications/World of Warcraft</span>.
+		</>
+	),
+	linux: (
+		<>
+			The World of Warcraft folder inside your Wine, Lutris, Bottles or Steam prefix, usually ending in{" "}
+			<span className="font-mono break-all text-foreground">drive_c/Program Files (x86)/World of Warcraft</span>.
+		</>
+	),
+};
 
 /** "brenna-ironfoot" -> "Brenna" (as packages/sync's displayName). */
 const displayName = (slug: string) => (slug.split("-")[0] ?? slug).replace(/^./, (c) => c.toUpperCase());

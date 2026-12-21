@@ -1,4 +1,4 @@
-// Why a player isn't on their guild's map, from what their Windows app last
+// Why a player isn't on their guild's map, from what their desktop app last
 // said (helperTokens, helper.takeToasts). Used by convex/locations.ts.
 
 export type Device = { appVersion?: string; liveSync?: string; appSeenAt?: number; lastUsedAt?: number };

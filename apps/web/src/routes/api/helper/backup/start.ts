@@ -2,7 +2,7 @@ import { api } from "@convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { bearerToken, convex, errorResponse, json } from "@/lib/helper-api";
 
-// POST /api/helper/backup/start (Bearer token): the Windows app is about to
+// POST /api/helper/backup/start (Bearer token): the desktop app is about to
 // back up one WoW account's UI and addon settings (convex/backups.ts).
 // Body: { computer, wowAccount, size, sha256, fileCount, characters, skipped }
 // -> { unchanged: true } | { unchanged: false, id, uploadUrl }, 400 with { error }, or 401.

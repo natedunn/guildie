@@ -302,7 +302,7 @@ export default defineSchema({
 	/**
 	 * Where a character was last seen in game, for the guild map
 	 * (locations.ts): one row per character, rewritten every couple of
-	 * minutes while its player has live sync on in the Windows app. `map`,
+	 * minutes while its player has live sync on in the desktop app. `map`,
 	 * `x`, `y`: the position on a world map (shared/worldMap.ts); unset in
 	 * dungeons. `guildId`: the character's guild when it was written.
 	 */
@@ -437,7 +437,7 @@ export default defineSchema({
 		createdAt: v.number(),
 		lastUsedAt: v.optional(v.number()),
 		/**
-		 * The Windows app version on this device and when it last checked in
+		 * The desktop app version on this device and when it last checked in
 		 * (helper.takeToasts, about every minute; written at most hourly).
 		 * Apps up to 0.4.7 don't say: no version. `liveSync`: its live sync
 		 * state then ("receiving", "searching", "stale", "off", ...).
@@ -1025,7 +1025,7 @@ export default defineSchema({
 		link: v.string(),
 		at: v.number(),
 		readAt: v.optional(v.number()),
-		/** A Windows app showed it (or skipped it: not a desktop kind). */
+		/** A desktop app showed it (or skipped it: not a desktop kind). */
 		toastedAt: v.optional(v.number()),
 	})
 		.index("by_user", ["userId", "at"])

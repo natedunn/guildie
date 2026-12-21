@@ -65,7 +65,7 @@ semicolons; Biome formats the rest.
 - **A CHANGELOG line** under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md),
   written for players, under `### New`, `### Improvements` or `### Fixes`,
   starting with where you'll see the change: `**Guildie:**` (the site, in a
-  browser or the app's window), `**App:**` (the Windows app itself),
+  browser or the app's window), `**App:**` (the desktop app itself),
   `**Addon:**` (in game), or several: `- **Guildie, App:** …`. CI checks
   the label. Skip the line only for changes players can't see (docs, tests,
   refactors), with the `skip-changelog` label.
@@ -80,7 +80,7 @@ semicolons; Biome formats the rest.
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`               | The site: TanStack Start (React) + Convex. `src/routes` pages, `src/components` UI, `convex/` backend                 |
 | `apps/web/convex/shared` | Code both sides use: game data (`wow.ts`), gear-upgrade rules                                                         |
-| `apps/desktop`           | The Windows app (Electron): the site in a window, installs the addon, uploads its data                                |
+| `apps/desktop`           | The desktop app (Electron): the site in a window, installs the addon, uploads its data                                |
 | `apps/addon`             | The in-game addon (Lua). Ships inside the desktop app                                                                 |
 | `packages/sync`          | The desktop app's uploader: reads the addon's saved data, writes `GuildieData.lua`                                    |
 | `apps/gateway`           | The sign-in gateway Worker (maintainers)                                                                              |

@@ -25,7 +25,7 @@ const TAB_LABELS: Record<string, string> = {
 	"/settings/guilds": "Guilds",
 	"/settings/data": "Data & account",
 	"/settings/addon": "Addon",
-	"/settings/app": "Windows app",
+	"/settings/app": "Desktop app",
 	"/settings/ai": "AI apps",
 	"/settings/experimental": "Experimental",
 	"/g/$region/$slug/feed": "Feed",

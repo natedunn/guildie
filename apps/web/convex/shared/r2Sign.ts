@@ -1,5 +1,5 @@
 // Presigned URLs for R2's S3 API (AWS Signature Version 4, query-string
-// auth). Convex hands these to the Windows app so UI backups go straight
+// auth). Convex hands these to the desktop app so UI backups go straight
 // between the app and the private `guildie-backups` bucket. Plain Web Crypto,
 // no Convex imports: `node --test` runs it (r2Sign.test.ts).
 

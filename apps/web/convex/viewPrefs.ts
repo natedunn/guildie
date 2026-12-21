@@ -7,7 +7,7 @@ import { requireUserId } from "./users";
 
 // How a player likes to look at pages (sort, filters, list or grid), kept on
 // the server so the first render already shows it, in the browser and the
-// Windows app alike. The URL wins over these: a shared link opens as sent
+// desktop app alike. The URL wins over these: a shared link opens as sent
 // (src/lib/view-prefs.ts).
 
 /** Most roster views a player can save. */

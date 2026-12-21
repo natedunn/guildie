@@ -990,12 +990,17 @@ function useLocalResults(typed: string) {
 					"Settings · Addon",
 				);
 			}
-			s("app", "Windows app", "/settings/app", "computer", [
+			s("app", "Desktop app", "/settings/app", "computer", [
 				"desktop",
+				"windows",
+				"mac",
+				"macos",
+				"linux",
 				"download",
 				"update",
 				"version",
 				"guildie for windows",
+				"guildie for mac",
 			]);
 			s(
 				"computers",
@@ -1004,7 +1009,7 @@ function useLocalResults(typed: string) {
 				"computer",
 				["devices", "tokens", "uploader", "helper", "disconnect"],
 				"computers",
-				"Settings · Windows app",
+				"Settings · Desktop app",
 			);
 			s(
 				"whats-new",
@@ -1013,7 +1018,7 @@ function useLocalResults(typed: string) {
 				"sparkles",
 				["changelog", "release notes", "updates"],
 				"whats-new",
-				"Settings · Windows app",
+				"Settings · Desktop app",
 			);
 			s(
 				"ai",

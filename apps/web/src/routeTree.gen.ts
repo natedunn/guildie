@@ -14,6 +14,7 @@ import { Route as AddonRouteImport } from './routes/addon'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuctionHouseRouteImport } from './routes/auction-house'
 import { Route as DataRouteImport } from './routes/data'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -91,6 +92,11 @@ const AuctionHouseRoute = AuctionHouseRouteImport.update({
 const DataRoute = DataRouteImport.update({
   id: '/data',
   path: '/data',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryRoute = InventoryRouteImport.update({
@@ -367,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
+  '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -426,6 +433,7 @@ export interface FileRoutesByTo {
   '/addon': typeof AddonRoute
   '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
+  '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -484,6 +492,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/auction-house': typeof AuctionHouseRoute
   '/data': typeof DataRoute
+  '/download': typeof DownloadRoute
   '/inventory': typeof InventoryRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -546,6 +555,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auction-house'
     | '/data'
+    | '/download'
     | '/inventory'
     | '/me'
     | '/notifications'
@@ -605,6 +615,7 @@ export interface FileRouteTypes {
     | '/addon'
     | '/auction-house'
     | '/data'
+    | '/download'
     | '/inventory'
     | '/me'
     | '/notifications'
@@ -662,6 +673,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auction-house'
     | '/data'
+    | '/download'
     | '/inventory'
     | '/me'
     | '/notifications'
@@ -723,6 +735,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   AuctionHouseRoute: typeof AuctionHouseRoute
   DataRoute: typeof DataRoute
+  DownloadRoute: typeof DownloadRoute
   InventoryRoute: typeof InventoryRoute
   MeRoute: typeof MeRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -786,6 +799,13 @@ declare module '@tanstack/react-router' {
       path: '/data'
       fullPath: '/data'
       preLoaderRoute: typeof DataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory': {
@@ -1270,6 +1290,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   AuctionHouseRoute: AuctionHouseRoute,
   DataRoute: DataRoute,
+  DownloadRoute: DownloadRoute,
   InventoryRoute: InventoryRoute,
   MeRoute: MeRoute,
   NotificationsRoute: NotificationsRoute,

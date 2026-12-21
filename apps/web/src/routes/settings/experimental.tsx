@@ -3,10 +3,18 @@ import { useState } from "react";
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSwitchRow } from "@/components/settings-ui";
 import { Button } from "@/components/ui/button";
 import { UiBackups } from "@/components/ui-backups";
-import { desktop, type NotifyOption, useDesktopStatus, useInDesktopApp } from "@/lib/desktop";
+import {
+	type DesktopPlatform,
+	DOWNLOADS,
+	desktop,
+	type NotifyOption,
+	useDesktopPlatform,
+	useDesktopStatus,
+	useInDesktopApp,
+} from "@/lib/desktop";
 
 // Settings → Experimental: opt-in features still taking shape (UI backups,
-// live sync without reloading, and Windows notifications while playing).
+// live sync without reloading, and system notifications while playing).
 export const Route = createFileRoute("/settings/experimental")({
 	head: () => ({ meta: [{ title: "Experimental · Settings · Guildie" }] }),
 	component: ExperimentalSettings,
@@ -35,10 +43,10 @@ function ExperimentalSettings() {
 					<SettingsGroup>
 						<SettingsRow
 							title="Live sync & in-game notifications"
-							description="Sync without /reload and receive Windows notifications while playing in the Guildie desktop app."
+							description="Sync without /reload and get notifications while playing in the Guildie desktop app."
 							control={
 								<Button variant="outline" nativeButton={false} render={<Link to="/settings/app" />}>
-									Windows app
+									Desktop app
 								</Button>
 							}
 						/>
@@ -52,12 +60,15 @@ function ExperimentalSettings() {
 function LiveSyncSection() {
 	const status = useDesktopStatus();
 	const app = desktop();
+	const platform = useDesktopPlatform() ?? "win";
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	if (!app?.setLivePixels) return null;
 
 	const statusText = !status?.livePixelsAvailable
-		? "Requires a Windows build with live capture installed."
+		? platform === "win"
+			? "Requires a build of the app with live capture installed."
+			: `Not available on ${DOWNLOADS[platform].name} yet. Normal sync works.`
 		: !status.livePixelsEnabled
 			? "Capture off. Normal sync on /reload and logout still works."
 			: !status.connected
@@ -114,9 +125,17 @@ function LiveSyncSection() {
 	);
 }
 
+/** Where each system holds notifications back. */
+const NOTIFY_HINT: Record<DesktopPlatform, string> = {
+	win: "Windows notifications while WoW is open. Fullscreen games may pause them unless using windowed fullscreen.",
+	mac: "macOS notifications while WoW is open. Allow them for Guildie in System Settings; a Focus or a fullscreen game may hold them.",
+	linux: "Desktop notifications while WoW is open. Do not disturb or a fullscreen game may hold them.",
+};
+
 function NotifyWhilePlayingSection() {
 	const status = useDesktopStatus();
 	const app = desktop();
+	const platform = useDesktopPlatform() ?? "win";
 	const [error, setError] = useState<string | null>(null);
 	const notify = status?.notify;
 	if (!app?.setNotifyOption || !notify) return null;
@@ -135,7 +154,7 @@ function NotifyWhilePlayingSection() {
 			id="notifications"
 			title="Notifications while you play"
 			badge="Experimental"
-			description="Windows notifications while WoW is open. Fullscreen games may pause them unless using windowed fullscreen."
+			description={NOTIFY_HINT[platform]}
 		>
 			<SettingsGroup>
 				<SettingsSwitchRow
@@ -149,7 +168,7 @@ function NotifyWhilePlayingSection() {
 					description={
 						<>
 							Suggests a /reload at most once an hour when guild gear, levels, requests, or recipes have changed.
-							{!notify.reloadRemindersAvailable && " Windows only."}
+							{!notify.reloadRemindersAvailable && ` Not available on ${DOWNLOADS[platform].name} yet.`}
 						</>
 					}
 					checked={notify.reloadReminders}
