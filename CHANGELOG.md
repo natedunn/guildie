@@ -19,6 +19,14 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 - **Guildie, App:** Early alpha builds of the Guildie app for macOS and Linux, on a new Download page with all three systems. They're unfinished and untested with WoW, so each one explains what's likely to go wrong and asks you to confirm before downloading. The Mac build isn't signed by Apple yet. Windows stays the one to use.
 
+### Improvements
+
+- **Guildie, App:** If you're not on your guild's map, the Map page says why: no app, live sync is off, or the app can't find the Guildie square in game.
+
+### Fixes
+
+- **Guildie, Addon:** Armor pieces that share a Unique-Equipped limit (like the Spiritcaller set) are no longer suggested as if you could wear two; the piece you'd have to give up counts too.
+
 ## 0.4.7
 
 ### Fixes

@@ -1,10 +1,12 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { mutation, type QueryCtx, query } from "./_generated/server";
 import { blizzardIdFromGuid } from "./addonPayload";
 import { access } from "./guilds";
 import { tokenOwner } from "./helper";
 import { vRegion } from "./schema";
+import { mapHint } from "./shared/mapHint";
 import { POSITION_MAPS } from "./shared/worldMap";
 import { requireUserId } from "./users";
 
@@ -13,7 +15,7 @@ import { requireUserId } from "./users";
 // (apps/desktop connection.ts sendLocation, from the addon's live record);
 // guildmates see it on the guild's Map page. On unless the player hides it
 // (Settings → Account → Privacy, users.hideLocation). Players without live
-// sync aren't on the map.
+// sync aren't on the map; the page tells the viewer why they aren't (whyNotOnMap).
 
 /** One write per character per this long, whatever the app sends. */
 const MIN_INTERVAL_MS = 30_000;
@@ -97,6 +99,7 @@ export const forGuild = query({
 			.unique();
 		if (!guild) return null;
 		if (!(await access(ctx, guild)).isMember) return { hidden: true as const };
+		const viewerId = (await getAuthUserId(ctx)) as Id<"users"> | null;
 		const rows = await ctx.db
 			.query("characterLocations")
 			.withIndex("by_guild", (q) => q.eq("guildId", guild._id))
@@ -114,6 +117,7 @@ export const forGuild = query({
 				),
 			),
 		]);
+		const now = Date.now();
 		const users = new Map<Id<"users">, Doc<"users"> | null>(userIds.map((id, i) => [id, userDocs[i]]));
 		const people = [];
 		for (const [i, row] of rows.entries()) {
@@ -135,9 +139,23 @@ export const forGuild = query({
 				at: row.at,
 			});
 		}
-		return { hidden: false as const, people };
+		const mine = viewerId !== null && rows.some((r) => r.userId === viewerId && now - r.at < HINT_SEEN_MS);
+		return { hidden: false as const, people, hint: mine || !viewerId ? null : await whyNotOnMap(ctx, viewerId) };
 	},
 });
+
+/** Seen on the map within this long: no hint for the viewer. */
+const HINT_SEEN_MS = 24 * 3600_000;
+/** Why the viewer isn't on the guild map: "hidden" (their own setting), or what their app last said (mapHint). */
+async function whyNotOnMap(ctx: QueryCtx, userId: Id<"users">) {
+	const user = await ctx.db.get(userId);
+	if (user?.hideLocation) return "hidden" as const;
+	const devices = await ctx.db
+		.query("helperTokens")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.collect();
+	return mapHint(devices, Date.now());
+}
 
 /** Account page: show or hide where my characters are on the guild map. Hiding forgets where they were. */
 export const setHidden = mutation({
