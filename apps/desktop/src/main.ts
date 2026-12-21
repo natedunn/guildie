@@ -44,6 +44,8 @@ import { runSmokeTest } from "./smoke.ts";
 import { createTray } from "./tray.ts";
 import {
 	canSelfUpdate,
+	confirmMacStart,
+	guardMacStart,
 	selfUpdateBlocker,
 	startUpdater,
 	type Updater,
@@ -82,7 +84,9 @@ if (smokeTest && process.platform === "linux") app.commandLine.appendSwitch("pas
 const log = makeLogger(!app.isPackaged || smokeTest, join(app.getPath("userData"), "guildie.log"));
 
 // A second launch focuses the running app instead.
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// macOS: nor does it start while an update is being put in place (updater.ts).
+const ending = !app.requestSingleInstanceLock() || (!smokeTest && !guardMacStart(log));
+if (ending) app.exit(0);
 if (process.platform === "win32") app.setAppUserModelId("club.guildie.desktop");
 
 const mac = process.platform === "darwin";
@@ -216,7 +220,7 @@ const addonSource = app.isPackaged
 	: join(__dirname, "..", "..", "addon", "Guildie");
 
 app.whenReady().then(async () => {
-	if (!origin) return;
+	if (!origin || ending) return;
 	if (mac) Menu.setApplicationMenu(macMenu());
 	// Local dev sites use a self-signed certificate: accept it there only.
 	session.defaultSession.setCertificateVerifyProc((request, callback) =>
@@ -607,6 +611,7 @@ app.whenReady().then(async () => {
 		connection.setExtras({ update: { state: "off" } });
 	}
 
+	confirmMacStart();
 	await connection.start();
 	if (!connection.status.wowFolder) log("No World of Warcraft folder found; choose it from the tray menu.");
 });

@@ -2,8 +2,8 @@
 # build:win-cross (from macOS, no wine), build:mac (on a Mac), build:linux.
 # Output in apps/desktop/release. Releases:
 # .github/workflows/desktop-release.yml (README.md, "Releasing"). The asset
-# names are fixed: the site links them
-# (releases/latest/download/<name>), so don't rename them.
+# names are fixed: the site looks for them (apps/web/src/lib/platform.ts),
+# so don't rename them.
 appId: club.guildie.desktop
 productName: Guildie
 copyright: Guildie

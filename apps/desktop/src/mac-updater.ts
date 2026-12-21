@@ -6,26 +6,35 @@
 //    writes it next to Guildie-mac-universal.zip).
 // 2. If it's newer, download the zip into userData/update, check its sha512
 //    against the yml, unzip it with ditto and check the app inside (bundle id,
-//    version, the bundled addon).
-// 3. When Guildie quits (or "Restart to update"), a detached /bin/sh script
-//    waits for this process to exit, swaps the new Guildie.app in place of the
-//    old (rolling back if the move fails), clears the quarantine flag, and on
-//    a restart opens it again.
+//    version, the bundled addon, that this macOS can run it, its signature).
+//    A running app signed with a Developer ID only takes an update signed by
+//    the same team; the sha512 comes from the same release as the zip, so for
+//    an unsigned app it only catches a broken download.
+// 3. When Guildie quits (or "Restart to update"), a detached script swaps the
+//    new Guildie.app in and keeps the old one until the new one has started
+//    well (src/mac-swap.ts).
 //
 // It emits electron-updater's events, so src/updater.ts drives both the same
 // way. No Electron import here: the tests run it under plain Node, and
 // updater.ts hands in what it needs from Electron. Once the app is signed for
 // real (README.md, "Signing the macOS app"), electron-updater can take over.
 
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { EventEmitter, once } from "node:events";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { Log } from "@guildie/sync";
+import { detached, markInstalling, rejectedVersion, SWAP_SCRIPT } from "./mac-swap.ts";
 
 const run = promisify(execFile);
+
+/** The feed is a small file: no answer by then is a failed check. */
+const FEED_TIMEOUT_MS = 30_000;
+/** A download that hasn't moved for this long has stalled (the whole of it may take as long as it takes). */
+const STALL_TIMEOUT_MS = 60_000;
 
 /** Same release electron-updater reads on Windows and Linux: the repo's Latest one. */
 export const MAC_FEED = "https://github.com/natedunn/guildie/releases/latest/download/latest-mac.yml";
@@ -142,46 +151,29 @@ export function macUpdateBlocker(bundle: string | undefined, writable: boolean):
 	return undefined;
 }
 
-/**
- * Swaps the new app in once Guildie has quit: `sh install.sh <pid> <app>
- * <new app> <relaunch 1|0> <log file>`. Moves the new app next to the old one
- * first (the same volume, so the swap is two renames), moves the old one
- * aside, the new one in, then deletes the old; puts the old one back if the
- * new one won't go in.
- */
-export const SWAP_SCRIPT = `#!/bin/sh
-pid="$1"; app="$2"; new="$3"; relaunch="$4"; log="$5"
-say() { printf '[%s] Update: %s\\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log" 2>/dev/null; }
-reopen() { if [ "$relaunch" = 1 ]; then open -n "$app" || say "couldn't open $app"; fi; }
-n=0
-while kill -0 "$pid" 2>/dev/null; do
-	n=$((n + 1))
-	if [ "$n" -ge 600 ]; then say "Guildie didn't quit in 2 minutes; the update wasn't installed"; exit 1; fi
-	sleep 0.2
-done
-dir=$(dirname "$app")
-stage="$dir/.Guildie-update-$$.app"
-old="$dir/.Guildie-old-$$.app"
-if ! mv "$new" "$stage"; then
-	say "couldn't move the update next to $app; kept the old version"
-	rm -rf "$stage"; reopen; exit 1
-fi
-if ! mv "$app" "$old"; then
-	say "couldn't move $app aside; kept the old version"
-	rm -rf "$stage"; reopen; exit 1
-fi
-if mv "$stage" "$app"; then
-	rm -rf "$old"
-	xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
-	say "installed into $app"
-else
-	mv "$old" "$app"
-	rm -rf "$stage"
-	say "couldn't move the update into $app; kept the old version"
-fi
-reopen
-exit 0
-`;
+/** What an app signed by this Developer ID team satisfies (codesign -R). */
+export const teamRequirement = (team: string) => `=anchor apple generic and certificate leaf[subject.OU] = "${team}"`;
+
+/** The TeamIdentifier in `codesign -dv`'s output; undefined for an ad-hoc signature ("not set"). */
+export function parseTeamId(output: string): string | undefined {
+	return /^TeamIdentifier=([A-Z0-9]+)$/m.exec(output)?.[1];
+}
+
+/** Who signed an app: its Developer ID team, or undefined when it's ad-hoc signed or not signed. */
+export async function codesignTeam(app: string): Promise<string | undefined> {
+	try {
+		// codesign describes to stderr.
+		return parseTeamId((await run("/usr/bin/codesign", ["-dv", app])).stderr);
+	} catch (e) {
+		if (/not signed at all/.test((e as { stderr?: string }).stderr ?? "")) return undefined;
+		throw e;
+	}
+}
+
+/** Throws unless the app's signature is whole (ad-hoc counts) and, given a requirement, meets it. */
+export async function codesignVerify(app: string, requirement?: string) {
+	await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", ...(requirement ? ["-R", requirement] : []), app]);
+}
 
 export type MacUpdaterOptions = {
 	/** The running version (__VERSION__). */
@@ -190,6 +182,10 @@ export type MacUpdaterOptions = {
 	bundle: string;
 	/** Where downloads go (userData/update); emptied at start. */
 	workDir: string;
+	/** Where the swap keeps its notes (userData/update-state, src/mac-swap.ts). */
+	stateDir: string;
+	/** This Mac's macOS version (process.getSystemVersion()). */
+	systemVersion: string;
 	/** guildie.log, for the swap script's lines. */
 	logFile: string;
 	feedUrl?: string;
@@ -203,8 +199,13 @@ export type MacUpdaterOptions = {
 	readPlist?: (plist: string, key: string) => Promise<string>;
 	/** Unzips; ditto by default (keeps the bundle's symlinks, permissions and signature). */
 	unzip?: (zip: string, into: string) => Promise<void>;
-	/** Starts the swap script; a detached /bin/sh by default. */
-	spawnInstaller?: (script: string, args: string[]) => void;
+	/** Who signed an app (codesignTeam). */
+	teamOf?: (app: string) => Promise<string | undefined>;
+	/** Checks an app's signature (codesignVerify). */
+	verifySignature?: (app: string, requirement?: string) => Promise<void>;
+	/** Starts the swap script; a detached /bin/sh by default. Returns its pid. */
+	spawnInstaller?: (script: string, args: string[]) => number | undefined;
+	stallTimeoutMs?: number;
 	/** The running process, which the script waits on. */
 	pid?: number;
 };
@@ -214,8 +215,6 @@ const plutil = async (plist: string, key: string) =>
 const ditto = async (zip: string, into: string) => {
 	await run("ditto", ["-x", "-k", zip, into]);
 };
-const detached = (script: string, args: string[]) =>
-	spawn("/bin/sh", [script, ...args], { detached: true, stdio: "ignore" }).unref();
 
 /**
  * Checks, downloads and installs updates; events as electron-updater's:
@@ -226,8 +225,10 @@ export class MacUpdater extends EventEmitter {
 	private readonly o: MacUpdaterOptions;
 	private readonly feed: string;
 	/** The checked, unzipped update waiting for a quit. */
-	private downloaded: { version: string; app: string } | undefined;
+	private downloaded: { version: string; app: string; requirement?: string } | undefined;
 	private downloading: string | undefined;
+	/** A version that downloaded fine but can't be installed here, and why: not downloaded again. */
+	private refused: { version: string; error: Error } | undefined;
 	private relaunch = false;
 	private installing = false;
 
@@ -246,7 +247,7 @@ export class MacUpdater extends EventEmitter {
 		this.emit("checking-for-update");
 		let info: UpdateInfo;
 		try {
-			const res = await this.o.fetch(this.feed, { cache: "no-store" });
+			const res = await this.o.fetch(this.feed, { cache: "no-store", signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
 			if (!res.ok) throw new Error(`latest-mac.yml: HTTP ${res.status}`);
 			info = parseUpdateInfo(await res.text());
 		} catch (e) {
@@ -255,6 +256,16 @@ export class MacUpdater extends EventEmitter {
 		}
 		if (compareSemver(info.version, this.o.currentVersion) <= 0) {
 			this.emit("update-not-available", { version: info.version });
+			return;
+		}
+		// It was installed here once and wouldn't start (src/mac-swap.ts): wait for the next one.
+		if (rejectedVersion(this.o.stateDir) === info.version) {
+			this.o.log(`Update: ${info.version} didn't start on this Mac before; waiting for a newer version`);
+			this.emit("update-not-available", { version: info.version });
+			return;
+		}
+		if (this.refused?.version === info.version) {
+			this.emit("error", this.refused.error);
 			return;
 		}
 		if (this.downloaded?.version === info.version) {
@@ -289,28 +300,8 @@ export class MacUpdater extends EventEmitter {
 		mkdirSync(dir, { recursive: true });
 		const zipPath = join(dir, "update.zip");
 
-		const res = await this.o.fetch(url);
-		if (!res.ok || !res.body) throw new Error(`${zip.url}: HTTP ${res.status}`);
-		const total = Number(res.headers.get("content-length")) || zip.size || 0;
-		const hash = createHash("sha512");
-		const out = createWriteStream(zipPath);
-		const reader = res.body.getReader();
-		let got = 0;
-		try {
-			for (;;) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				hash.update(value);
-				got += value.length;
-				if (!out.write(value)) await once(out, "drain");
-				if (total)
-					this.emit("download-progress", { percent: Math.min(100, (got / total) * 100), transferred: got, total });
-			}
-		} finally {
-			out.end();
-			await once(out, "close");
-		}
-		if (hash.digest("base64") !== zip.sha512) throw new Error(`${zip.url}: sha512 doesn't match latest-mac.yml`);
+		const digest = await this.fetchTo(url, zipPath, zip.size);
+		if (digest !== zip.sha512) throw new Error(`${zip.url}: sha512 doesn't match latest-mac.yml`);
 
 		const unzipped = join(dir, "app");
 		mkdirSync(unzipped);
@@ -319,15 +310,75 @@ export class MacUpdater extends EventEmitter {
 		const apps = readdirSync(unzipped).filter((f) => f.endsWith(".app"));
 		if (apps.length !== 1) throw new Error(`the update zip has ${apps.length} apps in it, not 1`);
 		const app = join(unzipped, apps[0]);
-		await this.verify(app, info.version);
+		let requirement: string | undefined;
+		try {
+			requirement = await this.verify(app, info.version);
+		} catch (e) {
+			this.refused = { version: info.version, error: e as Error };
+			throw e;
+		}
 
-		this.downloaded = { version: info.version, app };
+		this.downloaded = { version: info.version, app, requirement };
 		this.o.log(`Update: ${info.version} downloaded and checked, installs when Guildie quits`);
 		this.emit("update-downloaded", { version: info.version });
 	}
 
-	/** The unzipped app is Guildie, the version the yml said, with the addon it installs. */
-	private async verify(app: string, version: string) {
+	/**
+	 * Downloads a file and returns its sha512 (base64). Fails when it stalls
+	 * or can't be written (a full disk), rather than waiting forever.
+	 */
+	private async fetchTo(url: string, path: string, size?: number): Promise<string> {
+		const abort = new AbortController();
+		const stallMs = this.o.stallTimeoutMs ?? STALL_TIMEOUT_MS;
+		/** The next step of the download, or an error if it takes longer than stallMs. */
+		const step = async <T>(work: Promise<T>): Promise<T> => {
+			let timer: NodeJS.Timeout | undefined;
+			const stalled = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => {
+					reject(new Error(`the download stalled (nothing for ${Math.round(stallMs / 1000)} s)`));
+					abort.abort();
+				}, stallMs);
+			});
+			try {
+				return await Promise.race([work, stalled]);
+			} finally {
+				clearTimeout(timer);
+			}
+		};
+		const file = await open(path, "w");
+		try {
+			const res = await step(this.o.fetch(url, { signal: abort.signal }));
+			if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+			const total = Number(res.headers.get("content-length")) || size || 0;
+			const hash = createHash("sha512");
+			const reader = res.body.getReader();
+			let got = 0;
+			for (;;) {
+				const { done, value } = await step(reader.read());
+				if (done) break;
+				hash.update(value);
+				await file.writeFile(value);
+				got += value.length;
+				if (total)
+					this.emit("download-progress", { percent: Math.min(100, (got / total) * 100), transferred: got, total });
+			}
+			return hash.digest("base64");
+		} catch (e) {
+			// Not left downloading in the background.
+			abort.abort();
+			throw e;
+		} finally {
+			await file.close();
+		}
+	}
+
+	/**
+	 * The unzipped app is Guildie, the version the yml said, with the addon it
+	 * installs, runs on this macOS, and is signed: by the running app's
+	 * Developer ID team if it has one. Returns that requirement, which the swap
+	 * checks again.
+	 */
+	private async verify(app: string, version: string): Promise<string | undefined> {
 		const plist = join(app, "Contents", "Info.plist");
 		const read = this.o.readPlist ?? plutil;
 		const id = await read(plist, "CFBundleIdentifier");
@@ -336,6 +387,19 @@ export class MacUpdater extends EventEmitter {
 		if (v !== version) throw new Error(`the update is version ${v}, not ${version}`);
 		if (!existsSync(join(app, "Contents", "Resources", "addon", "Guildie", "Guildie.toc")))
 			throw new Error("the update has no addon in it");
+		const needs = await read(plist, "LSMinimumSystemVersion");
+		if (compareSemver(needs, this.o.systemVersion) > 0)
+			throw new Error(`the update needs macOS ${needs}; this Mac has ${this.o.systemVersion}`);
+		const team = await (this.o.teamOf ?? codesignTeam)(this.o.bundle);
+		const requirement = team ? teamRequirement(team) : undefined;
+		try {
+			await (this.o.verifySignature ?? codesignVerify)(app, requirement);
+		} catch (e) {
+			throw new Error(
+				`the update's signature doesn't check out${team ? ` (it must be signed by team ${team})` : ""}: ${(e as Error).message}`,
+			);
+		}
+		return requirement;
 	}
 
 	/** On quit: hand the swap to a script that outlives us. */
@@ -351,10 +415,15 @@ export class MacUpdater extends EventEmitter {
 			this.downloaded.app,
 			this.relaunch ? "1" : "0",
 			this.o.logFile,
+			this.o.stateDir,
+			this.downloaded.version,
+			this.downloaded.requirement ?? "",
 		];
 		this.o.log(
 			`Update: installing ${this.downloaded.version} once Guildie has quit${this.relaunch ? ", then reopening" : ""}`,
 		);
-		(this.o.spawnInstaller ?? detached)(script, args);
+		const pid = (this.o.spawnInstaller ?? detached)(script, args);
+		// From now on, a Guildie that's opened waits for the swap (startGuard).
+		if (pid) markInstalling(this.o.stateDir, pid);
 	}
 }

@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SWAP_SCRIPT } from "./mac-swap.ts";
 import {
 	appBundleOf,
+	codesignTeam,
+	codesignVerify,
 	compareSemver,
 	MacUpdater,
 	type MacUpdaterOptions,
 	macUpdateBlocker,
+	parseTeamId,
 	parseUpdateInfo,
 	pickZip,
-	SWAP_SCRIPT,
+	teamRequirement,
 } from "./mac-updater.ts";
 
 const temp = () => mkdtempSync(join(tmpdir(), "guildie-mac-update-test-"));
@@ -100,48 +105,22 @@ function fakeApp(dir: string, marker: string) {
 	writeFileSync(join(dir, "Contents", "marker"), marker);
 }
 
-/** Runs the swap script synchronously, for a process that already exited. */
-function swap(app: string, next: string, log: string) {
-	const script = join(temp(), "install.sh");
-	writeFileSync(script, SWAP_SCRIPT, { mode: 0o755 });
-	// A pid that's gone: a child that already exited.
-	const gone = spawnSync("/bin/sh", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
-	return spawnSync("/bin/sh", [script, gone, app, next, "0", log], { encoding: "utf8" });
-}
-
-test("the swap script replaces the app and removes the old one", { skip: process.platform === "win32" }, () => {
-	const root = temp();
-	const apps = join(root, "Applications");
-	mkdirSync(apps);
-	const app = join(apps, "Guildie.app");
-	fakeApp(app, "old");
-	const next = join(root, "update", "app", "Guildie.app");
-	fakeApp(next, "new");
-	const log = join(root, "guildie.log");
-
-	const result = swap(app, next, log);
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(readFileSync(join(app, "Contents", "marker"), "utf8"), "new");
-	assert.equal(existsSync(next), false);
-	// Nothing left next to it.
-	assert.deepEqual(spawnSync("ls", ["-A", apps], { encoding: "utf8" }).stdout.trim().split("\n"), ["Guildie.app"]);
-	assert.match(readFileSync(log, "utf8"), /Update: installed into/);
-});
-
-test("the swap script keeps the old app when the update is missing", { skip: process.platform === "win32" }, () => {
-	const root = temp();
-	const app = join(root, "Guildie.app");
-	fakeApp(app, "old");
-	const log = join(root, "guildie.log");
-
-	const result = swap(app, join(root, "nothing", "Guildie.app"), log);
-	assert.equal(result.status, 1);
-	assert.equal(readFileSync(join(app, "Contents", "marker"), "utf8"), "old");
-	assert.match(readFileSync(log, "utf8"), /kept the old version/);
-});
-
 /** A MacUpdater against an in-memory release, with every outside call faked. */
-function harness(release: { version: string; zip: Buffer; sha512?: string; appVersion?: string; appId?: string }) {
+function harness(release: {
+	version: string;
+	zip: Buffer;
+	sha512?: string;
+	appVersion?: string;
+	appId?: string;
+	minimumSystem?: string;
+	/** The running app's Developer ID team. */
+	team?: string;
+	/** The update's. */
+	updateTeam?: string;
+	badSignature?: boolean;
+	/** The zip's body, when it isn't just the zip. */
+	body?: () => ReadableStream<Uint8Array>;
+}) {
 	const root = temp();
 	const zipName = "Guildie-mac-universal.zip";
 	const sha512 = release.sha512 ?? createHash("sha512").update(release.zip).digest("base64");
@@ -152,7 +131,9 @@ function harness(release: { version: string; zip: Buffer; sha512?: string; appVe
 		fetched.push(url);
 		if (url.endsWith("latest-mac.yml")) return new Response(yml);
 		if (url.endsWith(zipName))
-			return new Response(new Uint8Array(release.zip), { headers: { "content-length": String(release.zip.length) } });
+			return new Response(release.body?.() ?? new Uint8Array(release.zip), {
+				headers: { "content-length": String(release.zip.length) },
+			});
 		return new Response("Not Found", { status: 404 });
 	}) as typeof fetch;
 	let install: (() => void) | undefined;
@@ -162,6 +143,8 @@ function harness(release: { version: string; zip: Buffer; sha512?: string; appVe
 		currentVersion: "0.3.49",
 		bundle: join(root, "Applications", "Guildie.app"),
 		workDir: join(root, "userData", "update"),
+		stateDir: join(root, "userData", "update-state"),
+		systemVersion: "14.5",
 		logFile: join(root, "userData", "guildie.log"),
 		feedUrl: "https://example.test/releases/latest/download/latest-mac.yml",
 		fetch: fakeFetch,
@@ -176,9 +159,20 @@ function harness(release: { version: string; zip: Buffer; sha512?: string; appVe
 		readPlist: async (_plist, key) =>
 			key === "CFBundleIdentifier"
 				? (release.appId ?? "club.guildie.desktop")
-				: (release.appVersion ?? release.version),
+				: key === "LSMinimumSystemVersion"
+					? (release.minimumSystem ?? "12.0")
+					: (release.appVersion ?? release.version),
+		teamOf: async () => release.team,
+		verifySignature: async (_app, requirement) => {
+			if (release.badSignature) throw new Error("a sealed resource is missing or invalid");
+			if (requirement && requirement !== teamRequirement(release.updateTeam ?? ""))
+				throw new Error("does not satisfy its designated Requirement");
+		},
 		unzip: async (_zip, into) => fakeApp(join(into, "Guildie.app"), "new"),
-		spawnInstaller: (script, args) => spawned.push([script, ...args]),
+		spawnInstaller: (script, args) => {
+			spawned.push([script, ...args]);
+			return 4343;
+		},
 		pid: 4242,
 	};
 	const updater = new MacUpdater(options);
@@ -233,13 +227,18 @@ test("MacUpdater: downloads, checks and installs on quit without reopening", asy
 	h.triggerQuit();
 	h.triggerQuit(); // once only
 	assert.equal(h.spawned.length, 1);
-	const [script, pid, app, next, relaunch, log] = h.spawned[0];
+	const [script, pid, app, next, relaunch, log, state, version, requirement] = h.spawned[0];
 	assert.equal(readFileSync(script, "utf8"), SWAP_SCRIPT);
 	assert.equal(pid, "4242");
 	assert.equal(app, h.options.bundle);
 	assert.equal(next, join(h.options.workDir, "0.3.50", "app", "Guildie.app"));
 	assert.equal(relaunch, "0");
 	assert.equal(log, h.options.logFile);
+	assert.equal(state, h.options.stateDir);
+	assert.equal(version, "0.3.50");
+	assert.equal(requirement, "");
+	// Guildie opened from here on waits for the swap.
+	assert.equal(readFileSync(join(h.options.stateDir, "installing"), "utf8"), "4343\n");
 
 	// Checking again after it's downloaded says ready again, without a second download.
 	await h.updater.checkForUpdates();
@@ -272,6 +271,11 @@ test("MacUpdater: refuses an app that isn't Guildie or isn't that version", asyn
 	for (const [bad, message] of [
 		[{ appId: "com.example.other" }, /not club\.guildie\.desktop/],
 		[{ appVersion: "0.3.49" }, /version 0\.3\.49, not 0\.3\.50/],
+		[{ minimumSystem: "15.0" }, /needs macOS 15\.0; this Mac has 14\.5/],
+		[{ badSignature: true }, /signature doesn't check out: a sealed resource/],
+		// The running app is signed by a team: ad-hoc or another team's won't do.
+		[{ team: "GUILDIE123" }, /must be signed by team GUILDIE123/],
+		[{ team: "GUILDIE123", updateTeam: "SOMEONE456" }, /must be signed by team GUILDIE123/],
 	] as const) {
 		const h = harness({ version: "0.3.50", zip: Buffer.from("zip"), ...bad });
 		const done = h.settled();
@@ -280,7 +284,108 @@ test("MacUpdater: refuses an app that isn't Guildie or isn't that version", asyn
 		assert.match(h.events.at(-1) ?? "", message);
 		h.triggerQuit();
 		assert.equal(h.spawned.length, 0);
+		// It won't fit next hour either: said again, not downloaded again.
+		await h.updater.checkForUpdates();
+		assert.match(h.events.at(-1) ?? "", message);
+		assert.equal(h.fetched.filter((u) => u.endsWith(".zip")).length, 1);
 	}
+});
+
+test("MacUpdater: an update signed by the running app's team installs, and the swap checks it again", async () => {
+	const h = harness({ version: "0.3.50", zip: Buffer.from("zip"), team: "GUILDIE123", updateTeam: "GUILDIE123" });
+	const done = h.settled();
+	await h.updater.checkForUpdates();
+	await done;
+	h.triggerQuit();
+	assert.equal(h.spawned[0].at(-1), teamRequirement("GUILDIE123"));
+});
+
+test("MacUpdater: a version that was rolled back here isn't downloaded again", async () => {
+	const h = harness({ version: "0.3.50", zip: Buffer.from("zip") });
+	mkdirSync(h.options.stateDir, { recursive: true });
+	writeFileSync(join(h.options.stateDir, "rejected"), "0.3.50\n");
+	await h.updater.checkForUpdates();
+	assert.equal(h.events.at(-1), "update-not-available 0.3.50");
+	assert.equal(h.fetched.length, 1);
+});
+
+test("MacUpdater: a stalled download is an error, and the next check tries again", async () => {
+	let stalled = true;
+	const zip = Buffer.from("zip");
+	const h = harness({
+		version: "0.3.50",
+		zip,
+		body: () =>
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(new Uint8Array(zip.subarray(0, 1)));
+					if (stalled) return; // and nothing more, ever
+					controller.enqueue(new Uint8Array(zip.subarray(1)));
+					controller.close();
+				},
+			}),
+	});
+	h.options.stallTimeoutMs = 50;
+	const done = h.settled();
+	await h.updater.checkForUpdates();
+	await done;
+	assert.match(h.events.at(-1) ?? "", /^error: the download stalled/);
+	assert.equal(existsSync(h.options.workDir), false);
+
+	stalled = false;
+	await new Promise((resolve) => setImmediate(resolve));
+	const again = h.settled();
+	await h.updater.checkForUpdates();
+	await again;
+	assert.equal(h.events.at(-1), "update-downloaded 0.3.50");
+});
+
+test("MacUpdater: a download that can't be written is an error, and the next check tries again", async (t) => {
+	const h = harness({ version: "0.3.50", zip: Buffer.alloc(300_000, 7) });
+	// A full disk: every write to a file fails.
+	const probe = await open(join(temp(), "probe"), "w");
+	const FileHandle = Object.getPrototypeOf(probe) as { writeFile: () => Promise<void> };
+	await probe.close();
+	const full = t.mock.method(FileHandle, "writeFile", async () => {
+		throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+	});
+	const done = h.settled();
+	await h.updater.checkForUpdates();
+	await done;
+	assert.match(h.events.at(-1) ?? "", /^error: ENOSPC/);
+
+	full.mock.restore();
+	await new Promise((resolve) => setImmediate(resolve));
+	const again = h.settled();
+	await h.updater.checkForUpdates();
+	await again;
+	assert.equal(h.events.at(-1), "update-downloaded 0.3.50");
+});
+
+test("parseTeamId reads codesign's description", () => {
+	assert.equal(parseTeamId("Identifier=club.guildie.desktop\nTeamIdentifier=AB12CD34EF\nSealed=x\n"), "AB12CD34EF");
+	assert.equal(parseTeamId("Signature=adhoc\nTeamIdentifier=not set\n"), undefined);
+});
+
+test("codesign: a real bundle, ad-hoc signed, then tampered with", {
+	skip: process.platform !== "darwin",
+}, async () => {
+	const app = join(temp(), "Guildie.app");
+	mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+	mkdirSync(join(app, "Contents", "Resources"));
+	copyFileSync("/usr/bin/true", join(app, "Contents", "MacOS", "Guildie"));
+	writeFileSync(join(app, "Contents", "Resources", "addon.txt"), "addon");
+	writeFileSync(
+		join(app, "Contents", "Info.plist"),
+		`<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Guildie</string><key>CFBundleIdentifier</key><string>club.guildie.desktop</string></dict></plist>`,
+	);
+	execFileSync("/usr/bin/codesign", ["--force", "-s", "-", app], { stdio: "ignore" });
+	assert.equal(await codesignTeam(app), undefined);
+	await codesignVerify(app);
+	// Ad-hoc never passes for a team's.
+	await assert.rejects(codesignVerify(app, teamRequirement("GUILDIE123")), /failed to satisfy|requirement/i);
+	appendFileSync(join(app, "Contents", "Resources", "addon.txt"), "!");
+	await assert.rejects(codesignVerify(app));
 });
 
 test("MacUpdater: a missing feed is an error", async () => {
