@@ -11,6 +11,15 @@ export const vFlavor = v.literal("forever");
 export const vRegion = v.union(v.literal("us"), v.literal("eu"), v.literal("kr"), v.literal("tw"));
 export const vVisibility = v.union(v.literal("public"), v.literal("members"));
 /** Who sees a player's addons: nobody (and nothing's kept), their guildmates, or anyone. */
+/** One running addon of a player's (playerAddons, playerAddonReads). */
+export const vAddonEntry = v.object({
+	name: v.string(),
+	title: v.optional(v.string()),
+	version: v.optional(v.string()),
+	notes: v.optional(v.string()),
+	curseId: v.optional(v.number()),
+});
+
 export const vAddonShare = v.union(v.literal("none"), v.literal("guild"), v.literal("public"));
 
 /**
@@ -1194,11 +1203,13 @@ export default defineSchema({
 	 * (convex/addons.ts). Opt in: `share` is the player's own choice and only
 	 * they change it (Settings → Account); uploads only ever write the list,
 	 * and only while `share` isn't "none". Choosing "none" deletes the list.
+	 * The list is every addon in the player's reads that count
+	 * (playerAddonReads), worked out again whenever those change.
 	 */
 	playerAddons: defineTable({
 		userId: v.id("users"),
 		share: vAddonShare,
-		/** Game time (ms) of the read, from the newest upload. */
+		/** Game time (ms) of the newest read in it. */
 		capturedAt: v.optional(v.number()),
 		receivedAt: v.optional(v.number()),
 		/**
@@ -1206,17 +1217,27 @@ export default defineSchema({
 		 * version, and from addon 0.20 its description (`## Notes`) and
 		 * CurseForge project (`## X-Curse-Project-ID`).
 		 */
-		list: v.optional(
-			v.array(
-				v.object({
-					name: v.string(),
-					title: v.optional(v.string()),
-					version: v.optional(v.string()),
-					notes: v.optional(v.string()),
-					curseId: v.optional(v.number()),
-				}),
-			),
-		),
+		list: v.optional(v.array(vAddonEntry)),
+	}).index("by_user", ["userId"]),
+
+	/**
+	 * What playerAddons.list is made of: the addons each character had running
+	 * on each computer, so a second computer adds to the list instead of
+	 * replacing it. Kept like it: only while the player shares, deleted with
+	 * it, and a computer's go when it's disconnected. Only the player sees
+	 * which computer an addon is on.
+	 */
+	playerAddonReads: defineTable({
+		userId: v.id("users"),
+		/** The computer. Neither is set on the list from before computers were told apart. */
+		tokenId: v.optional(v.id("helperTokens")),
+		/** Its name then (helperTokens.label), to know it again after signing in anew. */
+		label: v.optional(v.string()),
+		/** The character, "region/slug". */
+		character: v.optional(v.string()),
+		capturedAt: v.number(),
+		receivedAt: v.number(),
+		list: v.array(vAddonEntry),
 	}).index("by_user", ["userId"]),
 
 	/**

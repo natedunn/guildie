@@ -22,6 +22,92 @@ export function canSeeAddons(share: AddonShare | undefined, viewer: { isOwner: b
 
 export type AddonEntry = { name: string; title?: string; version?: string; notes?: string; curseId?: number };
 
+/** The addons one character had running on one computer, as last read there (playerAddonReads in schema.ts). */
+export type AddonRead = {
+	/** The computer: its upload token. None for the list kept before Guildie told computers apart. */
+	computer?: string;
+	/** The character ("region/slug"): addons can be off for some characters. */
+	character?: string;
+	capturedAt: number;
+	list: AddonEntry[];
+};
+
+/** A read this much older than the player's newest one isn't counted. */
+export const ADDON_READ_KEEP_MS = 30 * 24 * 60 * 60_000;
+/** Reads kept per player (computers times characters); the oldest go first. */
+export const MAX_ADDON_READS = 50;
+
+/**
+ * The reads that count: up to 30 days older than the player's own newest one.
+ * Never compared to today, so nothing goes while they don't play; a computer
+ * (or alt) stops counting once they've kept playing without it.
+ */
+export function countedReads<T extends { capturedAt: number }>(reads: T[]): T[] {
+	const newest = Math.max(...reads.map((r) => r.capturedAt));
+	return reads.filter((r) => newest - r.capturedAt <= ADDON_READ_KEEP_MS);
+}
+
+/** Every addon in the reads that count, each as the newest of them has it. */
+export function combineReads(reads: AddonRead[]): AddonEntry[] {
+	const byFolder = new Map<string, AddonEntry>();
+	for (const read of countedReads(reads).sort((a, b) => b.capturedAt - a.capturedAt)) {
+		for (const addon of read.list) {
+			const folder = addon.name.toLowerCase();
+			if (!byFolder.has(folder)) byFolder.set(folder, addon);
+		}
+	}
+	return [...byFolder.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * A player's reads with a new one in. It replaces that character's on that
+ * computer, and nothing else's. An addon this character no longer has there
+ * was most likely uninstalled, so it also goes from the computer's other
+ * characters (one that still runs it brings it back on its next read).
+ * Returns `reads` itself when the new one is no newer than what's there.
+ */
+export function addRead<T extends AddonRead>(reads: T[], incoming: AddonRead): (T | AddonRead)[] {
+	const same = (r: AddonRead) => r.computer === incoming.computer && r.character === incoming.character;
+	const before = reads.filter(same).sort((a, b) => b.capturedAt - a.capturedAt)[0];
+	if (before && before.capturedAt >= incoming.capturedAt) return reads;
+	const has = new Set(incoming.list.map((a) => a.name.toLowerCase()));
+	const gone = new Set((before?.list ?? []).map((a) => a.name.toLowerCase()).filter((name) => !has.has(name)));
+	const kept: (T | AddonRead)[] = [];
+	for (const r of reads) {
+		if (same(r)) continue;
+		// From before computers were told apart: any newer read takes its place.
+		if (!r.computer && r.capturedAt <= incoming.capturedAt) continue;
+		if (r.computer === incoming.computer && r.capturedAt <= incoming.capturedAt) {
+			const list = r.list.filter((a) => !gone.has(a.name.toLowerCase()));
+			kept.push(list.length === r.list.length ? r : { ...r, list });
+		} else kept.push(r);
+	}
+	return [...kept, incoming].sort((a, b) => b.capturedAt - a.capturedAt).slice(0, MAX_ADDON_READS);
+}
+
+/** "Guildie app on DESKTOP-1" → "DESKTOP-1". */
+export const computerName = (label: string | undefined) =>
+	label?.replace(/^Guildie app on /, "").trim() || "Another computer";
+
+/** Labels without the computer's name ("Desktop app 0.4.6"), from the app connecting through its own window. */
+const UNNAMED = /^Desktop app\b/;
+
+/**
+ * Whether a new token is an old one's computer signed in again. `old` is null
+ * once its token is gone (signed out). One that was used since the new token
+ * was made is another computer with the same name; so may be any that's still
+ * signed in, when the label doesn't name the computer.
+ */
+export function sameComputer(
+	token: { label: string; createdAt: number },
+	oldLabel: string | undefined,
+	old: { createdAt: number; lastUsedAt?: number } | null,
+) {
+	if (!oldLabel) return false;
+	if (UNNAMED.test(token.label)) return !old && UNNAMED.test(oldLabel);
+	return oldLabel === token.label && (!old || (old.lastUsedAt ?? old.createdAt) < token.createdAt);
+}
+
 /** What we keep of a CurseForge project (addonCatalog in schema.ts). */
 export type CatalogInfo = { name?: string; summary?: string; logo?: string; url?: string; categories?: string[] };
 

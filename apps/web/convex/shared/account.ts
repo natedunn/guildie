@@ -164,6 +164,13 @@ export type ExportAddons = {
 	list?: { name: string; title?: string; version?: string; notes?: string; curseId?: number }[];
 };
 
+export type ExportAddonRead = {
+	label?: string;
+	character?: string;
+	capturedAt: number;
+	list: NonNullable<ExportAddons["list"]>;
+};
+
 export type ExportComputer = {
 	label: string;
 	createdAt: number;
@@ -206,6 +213,7 @@ export type AccountExportInput = {
 	unclaimedCharacters: ExportUnclaimed[];
 	trackedCrafts: ExportTrackedCraft[];
 	addons?: ExportAddons | null;
+	addonReads?: ExportAddonRead[];
 	connectedComputers: ExportComputer[];
 	connectedAiApps: ExportAiConnection[];
 	uiBackups: ExportUiBackup[];
@@ -462,6 +470,9 @@ export function buildAccountExport(input: AccountExportInput) {
 					share: input.addons.share,
 					capturedAt: iso(input.addons.capturedAt),
 					list: input.addons.list,
+					byComputer: input.addonReads?.map((r) =>
+						compact({ computer: r.label, character: r.character, capturedAt: iso(r.capturedAt), list: r.list }),
+					),
 				})
 			: { share: "none" as const },
 		connectedComputers: [...input.connectedComputers]

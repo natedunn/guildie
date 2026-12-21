@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canSeeAddons, catalogEntry, folderProjects, summarizeAddons, tidyNotes } from "./shared/addons.ts";
+import {
+	type AddonRead,
+	addRead,
+	canSeeAddons,
+	catalogEntry,
+	combineReads,
+	folderProjects,
+	MAX_ADDON_READS,
+	sameComputer,
+	summarizeAddons,
+	tidyNotes,
+} from "./shared/addons.ts";
 
 test("who sees a player's addons", () => {
 	const owner = { isOwner: true, isMember: false };
@@ -185,4 +196,76 @@ test("Guildie itself isn't on CurseForge: its own icon, description and a link t
 		new Map([[1, { url: "https://www.curseforge.com/wow/addons/questie" }]]),
 	);
 	assert.equal(curse.site, "CurseForge");
+});
+
+const DAY = 24 * 60 * 60_000;
+const read = (computer: string | undefined, character: string, day: number, ...names: string[]): AddonRead => ({
+	computer,
+	character,
+	capturedAt: day * DAY,
+	list: names.map((name) => ({ name, version: `d${day}` })),
+});
+const names = (reads: AddonRead[]) => combineReads(reads).map((a) => a.name);
+const play = (...reads: AddonRead[]) => reads.reduce<AddonRead[]>((all, r) => addRead(all, r), []);
+
+test("back and forth between computers keeps both lists", () => {
+	const pc = (day: number) => read("pc", "us/a", day, "Bagnon", "Questie");
+	const laptop = (day: number) => read("laptop", "us/a", day, "Guildie", "Questie");
+	const all = ["Bagnon", "Guildie", "Questie"];
+	assert.deepEqual(names(play(pc(1), laptop(2))), all);
+	assert.deepEqual(names(play(pc(1), laptop(2), pc(3), laptop(4))), all);
+	assert.equal(play(pc(1), laptop(2), pc(3), laptop(4)).length, 2, "one read per computer and character");
+	const combined = combineReads(play(pc(1), laptop(2)));
+	assert.equal(combined.find((a) => a.name === "Questie")?.version, "d2", "the newest read's version");
+});
+
+test("time away never empties the list; a computer goes once others are played for 30 days", () => {
+	const reads = play(read("pc", "us/a", 1, "Bagnon"), read("laptop", "us/a", 5, "Guildie"));
+	// Nothing compares to today, so a year later it's the same list.
+	assert.deepEqual(names(reads), ["Bagnon", "Guildie"]);
+	const back = addRead(reads, read("laptop", "us/a", 400, "Guildie"));
+	assert.deepEqual(names(back), ["Guildie"], "back after a break, on the laptop");
+	assert.equal(back.length, 2, "the other computer's read is kept");
+	assert.deepEqual(names(addRead(reads, read("laptop", "us/a", 31, "Guildie"))), ["Bagnon", "Guildie"], "30 days");
+	assert.deepEqual(names(addRead(reads, read("laptop", "us/a", 32, "Guildie"))), ["Guildie"], "31 days");
+	assert.deepEqual(names(addRead(back, read("pc", "us/a", 401, "Bagnon"))), ["Bagnon", "Guildie"], "used again");
+});
+
+test("an alt with addons off doesn't shorten the list; uninstalling does", () => {
+	const reads = play(read("pc", "us/main", 1, "Bagnon", "Questie"), read("pc", "us/alt", 2, "Questie"));
+	assert.deepEqual(names(reads), ["Bagnon", "Questie"]);
+	const gone = addRead(reads, read("pc", "us/main", 3, "Bagnon"));
+	assert.deepEqual(names(gone), ["Bagnon"], "uninstalled: the alt's older read doesn't keep it");
+	const laptop = play(read("pc", "us/main", 1, "Questie"), read("laptop", "us/main", 2, "Questie"));
+	assert.deepEqual(names(addRead(laptop, read("pc", "us/main", 3))), ["Questie"], "still on the laptop");
+});
+
+test("older and repeated uploads change nothing", () => {
+	const reads = play(read("pc", "us/a", 5, "Bagnon"));
+	assert.equal(addRead(reads, read("pc", "us/a", 5, "Questie")), reads);
+	assert.equal(addRead(reads, read("pc", "us/a", 4, "Questie")), reads);
+});
+
+test("the list from before computers were told apart gives way to a newer read", () => {
+	const old = { capturedAt: 5 * DAY, list: [{ name: "Bagnon" }] };
+	assert.deepEqual(names(addRead([old], read("pc", "us/a", 6, "Questie"))), ["Questie"]);
+	assert.deepEqual(names(addRead([old], read("pc", "us/a", 4, "Questie"))), ["Bagnon", "Questie"]);
+});
+
+test("reads per player are capped, oldest first", () => {
+	const reads = play(...Array.from({ length: MAX_ADDON_READS + 1 }, (_, i) => read("pc", `us/c${i}`, i + 1, "Bagnon")));
+	assert.equal(reads.length, MAX_ADDON_READS);
+	assert.ok(!reads.some((r) => r.character === "us/c0"));
+});
+
+test("a computer signed in again is the same one", () => {
+	const token = { label: "Guildie app on PC", createdAt: 100 };
+	assert.ok(sameComputer(token, "Guildie app on PC", null), "signed out, then in");
+	assert.ok(sameComputer(token, "Guildie app on PC", { createdAt: 1, lastUsedAt: 50 }), "its old token unused since");
+	assert.ok(!sameComputer(token, "Guildie app on PC", { createdAt: 1, lastUsedAt: 150 }), "two with one name");
+	assert.ok(!sameComputer(token, "Guildie app on LAPTOP", null));
+	assert.ok(!sameComputer(token, undefined, null));
+	const unnamed = { label: "Desktop app 0.4.8", createdAt: 100 };
+	assert.ok(sameComputer(unnamed, "Desktop app 0.4.6", null), "signed in again after an update");
+	assert.ok(!sameComputer(unnamed, "Desktop app 0.4.8", { createdAt: 1 }), "may be another computer");
 });

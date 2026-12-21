@@ -355,6 +355,7 @@ test("deleteAccount never modifies guild tables", () => {
 		"aiConnections",
 		"aiConnectCodes",
 		"playerAddons",
+		"playerAddonReads",
 		"notifications",
 	]) {
 		assert.match(deleteSection, new RegExp(`["']${table}["']`), `deleteAccount should delete from "${table}"`);

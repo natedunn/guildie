@@ -196,8 +196,9 @@ What the site does with it (`helper:ingest`):
 - Bags and bank go to their own table (`inventories`, newer read wins per
   part), never into `addonSnapshots`, and re-check the player's open craft
   requests.
-- The addons running (`addons`, payload 7) are account-wide: the newest list
-  in the upload goes to `playerAddons`, and only if the player shares it
+- The addons running (`addons`, payload 7): the newest list in the upload is
+  kept per computer (the upload token) and character in `playerAddonReads`,
+  and what they add up to in `playerAddons`, only if the player shares it
   (below). Otherwise it's dropped. CurseForge project IDs in the list are
   looked up for an icon, summary, link and categories (`addonCatalog`,
   convex/addonCatalog.ts); addons without one are matched by folder against
@@ -760,6 +761,21 @@ the character or guild). The list shows on the player's characters (Addons
 tab) and on each guild's Addons page, summed up by addon
 (`convex/addons.ts`, rules in `convex/shared/addons.ts`). The player always
 sees their own.
+
+A player has one list, made of every computer and character they play on, so
+going back and forth between computers doesn't change it:
+
+- A read replaces only that character's list on that computer. An addon gone
+  from it was most likely uninstalled, so it also goes from the computer's
+  other characters; one that still runs it brings it back on its next read.
+- A read counts while it's at most 30 days older than the player's own newest
+  read, never compared to today. Time away changes nothing; a computer that
+  isn't used while the player keeps playing elsewhere stops counting, and
+  counts again on its next upload.
+- Disconnecting a computer (Settings → Desktop app) deletes its lists. Signing
+  out in the app doesn't: signing in again on a computer of the same name
+  takes them over.
+- Only the player sees which computer an addon is on.
 
 ### Keybinds
 

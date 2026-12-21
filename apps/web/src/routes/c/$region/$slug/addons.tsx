@@ -23,14 +23,16 @@ function AddonsPage() {
 		);
 	}
 	const asOf = ago(addons.capturedAt);
+	const counted = addons.computers.filter((c) => c.counted);
+	const unused = addons.computers.filter((c) => !c.counted);
 	return (
 		<div className="max-w-3xl">
 			{addons.mine && (
 				<section className="surface-card mb-6 p-4 text-[0.8125rem]">
 					<p className="font-medium">Who can see your addons</p>
 					<p className="mt-0.5 text-muted-foreground">
-						The addons you have turned on in game, from the Guildie addon. The same on all your characters. Disabled
-						addons aren't included.
+						The addons you have turned on in game, from the Guildie addon. One list for all your characters and
+						computers. Disabled addons aren't included.
 					</p>
 					<AddonShareControl share={addons.share} className="mt-3" />
 				</section>
@@ -47,6 +49,14 @@ function AddonsPage() {
 					<p className="mt-3 text-xs text-muted-foreground">
 						Account-wide: the same list shows on each of this player's characters.
 					</p>
+					{addons.computers.length > 0 && (
+						<p className="mt-1 text-xs text-muted-foreground">
+							From {counted.map((c) => `${c.name} (${ago(c.capturedAt) ?? "recently"})`).join(", ")}.
+							{unused.length > 0 &&
+								` Not counting ${unused.map((c) => c.name).join(", ")} until you play there again: you've played elsewhere for over 30 days.`}{" "}
+							Only you see this.
+						</p>
+					)}
 				</>
 			) : (
 				addons.mine &&
