@@ -219,13 +219,9 @@ function U.usableAt(item, m, rules, itemID)
 end
 
 --- What the item would replace: base score, slots compared against.
---- `limits`: Unique-Equipped category -> the slot with the one they wear,
---- which another of that category has to replace.
-function U.baseline(item, slots, th, offHand, limits)
+local function ownBaseline(item, slots, th, offHand)
     local function at(s) return slots[s] or 0 end
     local t = item.invType
-    local shared = item.limit and limits and limits[item.limit]
-    if shared and contains(SLOTS_BY_INV_TYPE[t], shared) then return at(shared), { shared } end
     if t == "FINGER" then
         if at(11) <= at(12) then return at(11), { 11 } end
         return at(12), { 12 }
@@ -243,6 +239,21 @@ function U.baseline(item, slots, th, offHand, limits)
     end
     local slot = SLOTS_BY_INV_TYPE[t][1]
     return at(slot), { slot }
+end
+
+--- `limits`: Unique-Equipped category -> the slot with the one they wear. It
+--- has to go: in a slot the item can take, it's what the item replaces;
+--- elsewhere, it goes too (baseline in upgrades.ts).
+function U.baseline(item, slots, th, offHand, limits)
+    local shared = item.limit and limits and limits[item.limit]
+    if not shared then return ownBaseline(item, slots, th, offHand) end
+    if contains(SLOTS_BY_INV_TYPE[item.invType], shared) and item.invType ~= "2HWEAPON" then
+        return slots[shared] or 0, { shared }
+    end
+    local base, against = ownBaseline(item, slots, th, offHand)
+    if contains(against, shared) then return base, against end
+    table.insert(against, shared)
+    return base + (slots[shared] or 0), against
 end
 
 local function gainFor(item, m, specKey, slots, rules)
@@ -574,7 +585,7 @@ function U.liveMember(m, rules, level, read)
                         if v ~= 0 then values[k], any = v, true end
                     end
                     if any then keys[slot] = values end
-                    if item.limit and slot >= 11 and slot <= 14 then limits[item.limit] = slot end
+                    if item.limit then limits[item.limit] = slot end
                     if slot == 16 and item.invType == "2HWEAPON" then th = true end
                 else
                     slots[slot] = m.slots and m.slots[slot]
