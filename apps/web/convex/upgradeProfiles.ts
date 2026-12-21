@@ -1,14 +1,40 @@
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { preferencesOf } from "./preferences";
+import { type Preferences, preferencesOf } from "./preferences";
 import type { Profile } from "./profile";
 import { type ItemInfo, itemInfoFromTooltip } from "./shared/itemInfo";
-import { type Rules, type StatChoice, type UpgradeMember, upgradeMember, type WornItem } from "./shared/upgrades";
+import {
+	buildsOf,
+	type Rules,
+	type StatChoice,
+	type UpgradeMember,
+	upgradeMember,
+	type WornItem,
+} from "./shared/upgrades";
 
 // Guild members as gear-upgrade suggestions see them (shared/upgrades.ts):
 // what they wear, read from each item's tooltip, and the stat priority and
 // armor and weapon types their player chose (specsFor, gearPrefs), for the addon's guild data (helper.ts) and the
 // site's item panel and crafting views (crafting.ts).
+
+/**
+ * A character's specs as its player set them: the main and off builds (dual
+ * spec, buildsOf), each with its stat priority choice. Without dual spec,
+ * just the one build. What the roster, character page, gear suggestions and
+ * AI tools all go by, so they agree and a swap in game changes none of them.
+ */
+export function specInputs(profile: Pick<Profile, "talentGroups" | "talentTrees">, prefs: Preferences) {
+	const { main, off } = buildsOf(profile.talentGroups, prefs.mainSpec);
+	return {
+		main,
+		off,
+		/** The main build's trees (before groups: the only build). */
+		talentTrees: main?.trees ?? profile.talentTrees,
+		statPriority: prefs.statPriority,
+		offTalentTrees: off?.trees,
+		offStatPriority: off ? prefs.offStatPriority : undefined,
+	};
+}
 
 /** An item's info from our items table (English, from Blizzard), cached per call. */
 export async function itemInfoById(ctx: QueryCtx, itemId: number, cache: Map<number, ItemInfo | undefined>) {
@@ -74,9 +100,8 @@ export async function memberForUpgrades(
 			level: profile.level,
 			// Last logout, or the addon's newest read.
 			seenMs: Math.max(character.lastLoginAt ?? 0, profile.synced?.at ?? 0),
-			talentTrees: profile.talentTrees,
+			...specInputs(profile, prefs),
 			equipment: worn,
-			statPriority: prefs.statPriority,
 			gearPreference: prefs.gearPreference,
 			dismissed: prefs.dismissedItems,
 		},

@@ -155,6 +155,23 @@ function wow.reset(state)
         end
         C_AddOns.IsAddOnLoaded = function(i) local a = addonAt(i) return a ~= nil and a.loaded ~= false end
     end
+    -- Keybinds: state.bindings = { { command, category, key1, key2 }, ... };
+    -- state.actions[slot] = { kind, id, texture, text }; state.spells[id] = name.
+    if state.bindings then
+        _G.GetNumBindings = function() return #state.bindings end
+        _G.GetBinding = function(i) local b = state.bindings[i] return b[1], b[2], b[3], b[4] end
+        _G.GetCurrentBindingSet = function() return state.bindingSet or 1 end
+        _G.HasAction = function(slot) return (state.actions or {})[slot] ~= nil end
+        _G.GetActionInfo = function(slot) local a = (state.actions or {})[slot] if a then return a[1], a[2] end end
+        _G.GetActionTexture = function(slot) local a = (state.actions or {})[slot] return a and a[3] end
+        _G.GetActionText = function(slot) local a = (state.actions or {})[slot] return a and a[4] end
+        _G.C_Spell = { GetSpellName = function(id) return (state.spells or {})[id] end }
+        _G.GetShapeshiftFormInfo = function(n) local f = (state.forms or {})[n] if f then return f[1], f[2], f[3], f[4] end end
+    else
+        _G.GetNumBindings, _G.GetBinding, _G.GetCurrentBindingSet = nil, nil, nil
+        _G.HasAction, _G.GetActionInfo, _G.GetActionTexture, _G.GetActionText = nil, nil, nil, nil
+        _G.C_Spell, _G.GetShapeshiftFormInfo = nil, nil
+    end
     _G.InCombatLockdown = function() return state.combat or false end
     _G.ReloadUI = function() state.reloads = (state.reloads or 0) + 1 end
     _G.GetServerTime = function() return state.time end
@@ -163,6 +180,7 @@ function wow.reset(state)
     _G.UnitLevel = function() return state.level end
     _G.UnitXP = function() return state.xp or 0 end
     _G.UnitXPMax = function() return state.xpMax or 0 end
+    _G.GetMoney = function() return state.money or 0 end
     _G.UnitClass = function() return "Priest", "PRIEST", 5 end
     _G.UnitRace = function() return "Night Elf", "NightElf", 4 end
     _G.IsInGuild = function() return state.guild ~= nil end

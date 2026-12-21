@@ -19,6 +19,111 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 - **Guildie, App:** Early alpha builds of the Guildie app for macOS and Linux, on a new Download page with all three systems. They're unfinished and untested with WoW, so each one explains what's likely to go wrong and asks you to confirm before downloading. The Mac build isn't signed by Apple yet. Windows stays the one to use.
 
+## 0.4.7
+
+### Fixes
+
+- **Guildie:** Raid gear and other items changed by a hotfix now update once a guildmate wearing them logs out, and their tooltips no longer show one player's enchant and durability.
+- **Guildie, Addon:** Rings and trinkets that share a Unique-Equipped limit (like Don Julio's Band and Don Rodrigo's Band) say so, and are compared with the one you already wear.
+- **Guildie, Addon:** AI apps no longer say your characters have 0 gold. The addon was saving your gold after the game had already cleared it at logout; it now keeps the real amount. Update the addon and log in once on each character to see it.
+- **Addon:** The Settings tab in the Guildie window scrolls all the way to its last options; on smaller screens the bottom ones used to be cut off.
+
+## 0.4.6
+
+### Improvements
+
+- **Guildie, Addon:** Gear that only helps a guildmate's other dual-spec build now says "off-spec upgrade" on item tooltips and the item panel, instead of looking like any other possible upgrade.
+
+## 0.4.5
+
+### New
+
+- **Guildie:** The roster has views instead of tabs: Overview, Specs, Gear and Crafting, or pick your own columns and save them as a view. Each member's spec shows with its icon, and their off spec next to it. Click a member to see their specs, gear and professions in a panel beside the table.
+- **Guildie:** Dual spec: the Talents tab switches between a character's two builds, Preferences lets you pick the main spec and set stats for each, and the roster and gear panels show the off spec too. Upgrades that only help the off spec say "off spec".
+
+### Fixes
+
+- **Guildie, Addon:** Gear suggestions, stat priority and the roster go by a dual-spec character's main spec (their primary talents) and suggest the other spec's upgrades as possible ones, instead of changing with whichever spec they were last in.
+- **Guildie, Addon:** Guildie now keeps both of your dual-spec talent builds, and swapping between them in game no longer shows up as "Talents changed (respec)".
+- **Guildie:** Auction house search now shows items matching every word you typed, with the exact name first, instead of anything matching any one word.
+
+## 0.4.4
+
+### New
+
+- **Guildie:** Export your account and character data as JSON, or permanently delete your Guildie account (without affecting guild rosters or guild history), under Settings → Data & account.
+
+### Improvements
+
+- **Guildie:** Reorganized Settings with a grouped sidebar (and compact tabs on phones) across focused pages — Characters, Privacy, Guilds, Data & account, Addon, Windows app, AI apps, and Experimental — with tighter copy and unified setting cards.
+- **Guildie:** Moved the manual guild sync button out of the sidebar into Settings → Guilds as a per-guild "Refresh data" button, freeing up sidebar space.
+
+### Fixes
+
+- **App, Addon:** Bumped the bundled addon version to 0.29.0 so anyone who missed the 0.4 addon update gets the latest addon installed automatically.
+
+## 0.4.3
+
+### Improvements
+
+- **Guildie:** Moving between pages is faster and shows a loading indicator (and a thin progress bar at the top of the pane) whenever a page takes a moment to load, instead of appearing stuck on the previous page.
+- **Guildie:** After a site update, opening a page you haven't visited yet automatically reloads into the new version instead of failing or stalling.
+
+### Fixes
+
+- **Guildie, Addon:** Logging out no longer clears your spells and icons on the Keybinds tab when the game unloads action bars before saving; keybind and action bar changes made during play are also captured before logout.
+
+## 0.4.2
+
+### Improvements
+
+- **Guildie:** Auction prices show at once everywhere: Guildie keeps its own copy of your guild's auction houses, updated as soon as Forever AH has new prices, instead of asking for each item while you wait. Searching and sorting the Auction House page is instant too.
+- **Guildie:** On the guild map, the list of who's where fills the space beside the map.
+
+### Fixes
+
+- **Guildie:** The guild map fills the window height properly again on wide screens with the list beside it, and you can filter the list by name or zone or press Escape to clear a selection.
+
+## 0.4.1
+
+### Fixes
+
+- **App, Addon:** The app now installs the addon that came with 0.4.0, so you show up on the guild map, your own tooltip rows follow your live skill and guildmates online share their level, skills and gear. Restart the game after the app updates it.
+- **Guildie:** The guild map shows the world map again, and on wide screens it fits the window instead of running off the bottom.
+
+## 0.4.0
+
+### New
+
+- **Guildie, Addon:** A Keybinds tab on your characters shows which key casts what: a keyboard you can flip through Shift, Ctrl and Alt, every bind on a key when you hover or tap it, and a searchable list. Only you see it unless you make it public, and your connected AI apps can read it too. The addon reads your keybinds at /reload or logout.
+- **Guildie, App, Addon:** See where your guildmates are in game on the guild's new Map page: the game's map of Azeroth with every zone's border (and Zephras Isle on its own tab), a dot in each character's class color or their face while they're playing, and who was where and when beside it. Click someone in the list to find them on the map. Players show up while they play with live sync on and the Windows app running; the app sends your zone every couple of minutes. It's shared with your guild only, and you can hide yours under Settings → Account → Privacy.
+- **Guildie, App, Addon:** Experimental: UI backups, off until you turn them on. Turn them on in the Windows app (Settings → App → Experimental: UI backups) and your WoW: Forever UI and addon settings are saved to your Guildie account whenever you close the game: addon profiles, frame positions, chat windows, key bindings and macros. On another computer, restore everything or just one character's setup there (close WoW first; you can undo it). When a newer backup from another computer is waiting, the addon mentions it once in chat. Data addons rebuild by themselves, like auction prices, is left out, and so are graphics settings. Only you can see your backups.
+- **Guildie:** An Auction House page: search anything up for sale and see what it costs and how many are up, at your faction's auction house or Blackwater (Booty Bay, Gadgetzan, Everlook), for your ruleset. Item panels show the price at both, hovering an item in your inventory shows what it and the whole stack would fetch, and connected AI apps can look up prices and work out what leveling a profession costs at each. Prices come from Forever AH and are about an hour behind the game.
+
+### Improvements
+
+- **Guildie, Addon:** Gear suggestions now look up to 5 levels ahead (was 3) and say how far off the item is: "possible upgrade (in 3 lvls)" in game, "Possible upgrade, in 3 levels" on Guildie. When an item is only worth mentioning for you, its tooltip now also says "No guildmates need this" (or why it can't be traded), so you know nobody else was left out.
+- **Addon:** Your own rows on reagent and Waylaid tooltips ("You | 131") now follow the character you're playing as you go: a skill-up, or a recipe you just learned, shows right away instead of after a /reload. Restart the game once after updating.
+- **Addon:** Guildmates online with Guildie now share their level, profession skills and gear in game as they change, so recipe tooltips ("requires 125 (at 90)") and gear suggestions are up to date without anyone reloading. Turn it off in Guildie's Settings with "Share your level, skills and gear with guildmates in game".
+
+### Fixes
+
+- **App, Addon:** Played a new character that Guildie doesn't know yet? "Refresh my characters" now works in the Windows app too: it opens Battle.net in your browser, and the app picks up the new character by itself. The addon and the app's notice now say to do that, instead of telling you to claim it on guildie.club.
+- **Guildie:** Links to Guildie shared in Discord and elsewhere show the current preview image instead of an old one.
+- **Guildie, App, Addon:** A character you've claimed that Blizzard hasn't added to your guild's roster yet (new, or just joined) no longer leads to a "Nothing here" page. You see its page with what the Guildie app sent from the game, and a note that it joins the roster once Blizzard lists it. You get a notification when it's waiting and another when it's on the roster, and the addon's Status says "Waiting for Blizzard" instead of "Not on Guildie yet".
+
+## 0.3.50
+
+### New
+
+- **Guildie:** AI apps connected to Guildie can see much more: your quests and their progress (and which guildmates share them), your tracked crafts, what your characters can craft and level with, your requests and notifications, your gold, your guild's dungeon quests and addons, any recipe or item, and public guilds' rosters. If you allow it when connecting (a new, separate box), they can also make, answer and close requests and track crafts for you. Already connected? Disconnect and connect again to allow it.
+- **Addon:** The addon now reads how much gold each character has, so you (and only you) can see it on Guildie.
+- **Addon:** Waylaid Crates and Waylaid Supplies tooltips now say who can fill them: guildmates (and your own characters) who gather what the crate takes, like herbalists for a crate of herbs, or know the recipe that makes it, like smelters for Bronze Bars. Next to each name is their skill; whoever can get every option in a crate comes first.
+
+### Improvements
+
+- **Guildie:** Notifications are easier to read: each shows the item's icon with a small mark for what happened (asked, accepted, mailed, complete, cancelled), and asks that were since cancelled, answered or completed say so, so you don't go looking for a request that's closed.
+
 ## 0.3.49
 
 ### Improvements

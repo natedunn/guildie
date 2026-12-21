@@ -119,3 +119,23 @@ test("server comparison includes actual inventory, quest and accepted delivery d
 		"missing evidence must not become an empty confirmed inventory",
 	);
 });
+
+test("dual spec: every build with its ranks; one build sends none", () => {
+	assert.equal(addonView(character, null).talents.builds, undefined);
+	const shadow = [{ id: 615, name: "Shadow Magic", points: 5, talents: [{ id: 400, name: "D", rank: 5 }] }];
+	const view = addonView(
+		{
+			...character,
+			talentGroups: [
+				{ group: 1, active: true, trees: character.talentTrees },
+				{ group: 2, active: false, trees: shadow },
+			],
+		},
+		null,
+	);
+	assert.equal(view.talents.ranks, "200:5,250:2,300:3", "the active build, as before");
+	assert.deepEqual(view.talents.builds, [
+		{ group: 1, total: 10, ranks: "200:5,250:2,300:3" },
+		{ group: 2, total: 5, ranks: "400:5" },
+	]);
+});

@@ -38,6 +38,8 @@ docs/addon.md first; this is the short version.
 | `Guildie.lua`     | Events, the debounced read, talents, building `GuildieDB.payload` (JSON, `version` 7)                                             |
 | `Capture.lua`     | Gear (with tooltips), professions, weapon/armor skills, recipes, bags and bank, the quest log; modern API first, classic fallback |
 | `Upgrades.lua`    | Gear-upgrade suggestions, a port of `apps/web/convex/shared/upgrades.ts` (gear-and-weights skill)                                 |
+| `Live.lua`        | The character you're on, from the game, for the tooltips' "You" rows (`GuildieData.liveMine`)                                     |
+| `Peers.lua`       | Guildmates online share level, skills and gear over the guild addon channel (display only)                                        |
 | `Tooltip.lua`     | The lines added to item tooltips (requests, reagents, upgrades)                                                                   |
 | `UI.lua`          | `/guildie` window and minimap button                                                                                              |
 | `GuildieData.lua` | Placeholder; the app overwrites it per player                                                                                     |
@@ -87,7 +89,7 @@ docs/addon.md ("API").
 - There's no CurseForge/Wago release. The addon ships **inside the desktop
   app** (`electron-builder.yml` `extraResources`), which installs it and
   replaces older copies by `## Version`.
-- Bumping `## Version` is part of a release (maintainers), not of your PR.
+- Bumping `## Version` is part of a release, not of your PR: `pnpm release` bumps it when the addon changed since the last release.
   Players get it with the next app release.
 - **New files** (a new `.lua` in the `.toc`) need a full **game restart**,
   not just `/reload`; say so in the CHANGELOG line.

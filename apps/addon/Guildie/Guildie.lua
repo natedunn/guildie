@@ -15,7 +15,7 @@ local ADDON, ns = ...
 -- 3 (0.8.0) bags and the last bank read; 4 (0.10.0) the quest log. The site
 -- accepts all seven. 5 adds retained quest completion IDs; 6 adds delivery receipts;
 -- 7 the addons running (on the latest character only: they're account-wide).
--- Trainer reads (`trainers`, beside `characters`) are optional within 7.
+-- Trainer reads (`trainers`, beside `characters`) and keybinds are optional within 7.
 local VERSION = 7
 
 GuildieDB = GuildieDB or {}
@@ -26,6 +26,13 @@ GuildieDB = GuildieDB or {}
 local function addonVersion()
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     return get and get(ADDON, "Version") or nil
+end
+
+--- The talent group in use (dual spec): 1 or 2, or nil if the game doesn't say.
+local function activeTalentGroup()
+    local get = (C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup) or GetActiveTalentGroup
+    local group = get and get()
+    if group == 1 or group == 2 then return group end
 end
 
 local function activeConfigID()
@@ -231,6 +238,60 @@ local function readGuild(previous)
     return { name = name, rank = rank, rankIndex = rankIndex }
 end
 
+local function isBarCommand(command)
+    if type(command) ~= "string" then return false end
+    return command:match("^ACTIONBUTTON%d+$") ~= nil
+        or command:match("^MULTIACTIONBAR[1-7]BUTTON%d+$") ~= nil
+        or command:sub(1, 6) == "CLICK "
+end
+
+--- Keep `previous` when `incoming` looks like a login/logout read whose action
+--- bar slots weren't loaded yet (even if a stance or direct SPELL bind survived).
+local function keepPreviousKeybinds(previous, incoming)
+    local prevList = previous and previous.list
+    if not prevList or #prevList == 0 then return false end
+    if #incoming == 0 then return true end
+    local prevAction, prevBarAction = false, false
+    for _, b in ipairs(prevList) do
+        if b.action then
+            prevAction = true
+            if isBarCommand(b.command) then prevBarAction = true end
+        end
+    end
+    local nextAction, nextBarCmd, nextBarAction = false, false, false
+    for _, b in ipairs(incoming) do
+        local bar = isBarCommand(b.command)
+        if bar then nextBarCmd = true end
+        if b.action then
+            nextAction = true
+            if bar then nextBarAction = true end
+        end
+    end
+    if prevAction and not nextAction then return true end
+    if prevBarAction and nextBarCmd and not nextBarAction then return true end
+    return false
+end
+
+--- Keybinds on top of `previous`, keeping the last read if the game can't read
+--- them right now or its action bar slots are empty (login/logout).
+function ns.readKeybindList(previous, now)
+    local okBinds, binds = pcall(ns.readKeybinds)
+    if not okBinds or not binds or #binds.list == 0 then return previous end
+    if keepPreviousKeybinds(previous, binds.list) then return previous end
+    return { capturedAt = now, set = binds.set, list = binds.list }
+end
+
+--- Copper on hand on top of `previous`, with when it was read. Never read at
+--- logout (or /reload): the character is already unloading and GetMoney() says
+--- 0, which would replace the real amount right before the game saves.
+local function readMoney(previous, now, reason)
+    if reason ~= "PLAYER_LOGOUT" and GetMoney then
+        local ok, copper = pcall(GetMoney)
+        if ok and type(copper) == "number" then return copper, now end
+    end
+    return previous.money, previous.moneyAt
+end
+
 --- Read everything readable now and rebuild the payload. `recipes`: a
 --- profession window's read, { profession, known }.
 local function capture(reason, recipes)
@@ -240,17 +301,23 @@ local function capture(reason, recipes)
     GuildieDB.characters = GuildieDB.characters or {}
     local previous = GuildieDB.characters[guid] or {}
     local okTalents, talents = pcall(readTalents)
+    local okGroup, talentGroup = pcall(activeTalentGroup)
     local okGear, equipment = pcall(ns.readEquipment)
     local okSkills, skills, complete = pcall(ns.readProfessions)
     local okProf, prof, profComplete = pcall(ns.readProficiencies)
     local _, classToken = UnitClass("player")
     local _, raceToken = UnitRace("player")
+    local money, moneyAt = readMoney(previous, now, reason)
     local character = {
         guid = guid,
         name = UnitName("player"),
         level = UnitLevel("player"),
         xp = UnitXP and UnitXP("player") or nil,
         xpMax = UnitXPMax and UnitXPMax("player") or nil,
+        -- Copper on hand: only the player sees it on Guildie (and their AI apps).
+        -- The site takes it only with `moneyAt` (addons before it sent logout's 0).
+        money = money,
+        moneyAt = moneyAt,
         classToken = classToken,
         raceToken = raceToken,
         capturedAt = now,
@@ -261,6 +328,8 @@ local function capture(reason, recipes)
         -- When the talents were last read: a failed read keeps the last ones
         -- with their own time, so the site doesn't take them for newer.
         talentsAt = (okTalents and talents) and now or previous.talentsAt,
+        -- Which build (dual spec) the talents are; a kept read keeps its own.
+        talentGroup = (okTalents and talents) and (okGroup and talentGroup or nil) or previous.talentGroup,
         equipment = previous.equipment,
         professions = previous.professions,
         recipes = previous.recipes,
@@ -271,6 +340,7 @@ local function capture(reason, recipes)
         deliveries = previous.deliveries,
         deliverySequence = previous.deliverySequence,
         addons = previous.addons,
+        keybinds = previous.keybinds,
     }
     -- When the level last went up (game time): the guild's feed shows it.
     if character.level and previous.level and character.level > previous.level then
@@ -322,6 +392,10 @@ local function capture(reason, recipes)
             if otherGuid ~= guid then other.addons = nil end
         end
     end
+    -- Keybinds and what each bar key casts: only the player sees them on
+    -- Guildie unless they make them public. Keep the last read if action bar
+    -- slots weren't loaded yet (login or logout).
+    character.keybinds = ns.readKeybindList(character.keybinds, now)
     if ns.reconcileDeliveries then ns.reconcileDeliveries(character) end
     GuildieDB.characters[guid] = character
     -- What the helper uploads, as-is: { version, characters = [ ... ] }.
@@ -365,6 +439,15 @@ local function captureInventory()
 end
 ns.captureInventory = captureInventory
 
+--- Gold changed: update the saved read only (the payload catches up on
+--- logout, which can't read gold itself).
+local function captureMoney()
+    local guid = UnitGUID("player")
+    local character = guid and GuildieDB.characters and GuildieDB.characters[guid]
+    if not character then return capture("PLAYER_MONEY") end
+    character.money, character.moneyAt = readMoney(character, GetServerTime(), "PLAYER_MONEY")
+end
+
 --- The quest log changed: update the saved read only (like bags; the
 --- payload catches up at the next full read, at the latest on logout).
 local function captureQuests()
@@ -375,6 +458,17 @@ local function captureQuests()
     character.completedQuestIds = completedQuestIDs(character.completedQuestIds)
 end
 ns.captureQuests = captureQuests
+
+--- Bindings or action bars changed: update the saved read only (like bags and
+--- quests; the payload catches up on logout or the next full read, so changes
+--- made during play are saved even if logout clears action bar slots).
+local function captureKeybinds()
+    local guid = UnitGUID("player")
+    local character = guid and GuildieDB.characters and GuildieDB.characters[guid]
+    if not character then return capture("keybinds") end
+    character.keybinds = ns.readKeybindList(character.keybinds, GetServerTime())
+end
+ns.captureKeybinds = captureKeybinds
 
 local function recordQuestTurnIn(id)
     if not ns.validCompletedQuestID(id) then return end
@@ -477,6 +571,7 @@ local EVENTS = {
     PLAYER_ENTERING_WORLD = "all",
     TRAIT_CONFIG_UPDATED = "all",
     ACTIVE_COMBAT_CONFIG_CHANGED = "all",
+    ACTIVE_TALENT_GROUP_CHANGED = "all",
     PLAYER_LEVEL_UP = "all",
     PLAYER_EQUIPMENT_CHANGED = "all",
     SKILL_LINES_CHANGED = "all",
@@ -497,6 +592,9 @@ local EVENTS = {
     QUEST_LOG_UPDATE = "quests",
     QUEST_TURNED_IN = "quests",
     QUEST_QUERY_COMPLETE = "quests",
+    UPDATE_BINDINGS = "keybinds",
+    ACTIONBAR_SLOT_CHANGED = "keybinds",
+    PLAYER_MONEY = "money",
     PLAYER_LOGOUT = "all",
 }
 
@@ -507,8 +605,12 @@ local function run(kind, event)
         capture(event)
     elseif kind == "inventory" then
         captureInventory()
+    elseif kind == "money" then
+        captureMoney()
     elseif kind == "quests" then
         captureQuests()
+    elseif kind == "keybinds" then
+        captureKeybinds()
     elseif kind == "trainer" then
         captureTrainer(event)
     else
@@ -542,7 +644,8 @@ frame:SetScript("OnEvent", function(_, event, questID)
         return
     end
     -- PLAYER_LOGOUT (also sent on /reload) can't wait: the game saves right after.
-    if event == "PLAYER_LOGOUT" or not C_Timer then
+    -- Gold can't either: logout keeps the last read, so a sale just before counts.
+    if event == "PLAYER_LOGOUT" or kind == "money" or not C_Timer then
         run(kind, event)
         return
     end

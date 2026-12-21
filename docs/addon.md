@@ -90,7 +90,7 @@ used); the account page lists them with Disconnect.
 - A 401 from `snapshot` or `guild-data` means the token was revoked (say from
   the account page): the helper and the app forget it and show "not connected".
 - `GET /api/helper/me` → `{ battletag, characters }` or 401.
-- `POST /api/helper/notifications` (the Windows app, every minute while
+- `POST /api/helper/notifications` (the desktop app, every minute while
   connected) → `{ notifications: [{ id, text, link }] }` or 401: recent
   notifications for the app to show, each handed out once (`link` is a path
   on the site; the app opens nothing else). See "Notifications".
@@ -112,6 +112,9 @@ used); the account page lists them with Disconnect.
     "capturedAt": 1794336950,                 // game server time, seconds
     "levelAt": 1794330000,                    // optional: when `level` was reached (seen in game)
     "talentsAt": 1794330000,                  // optional (0.19+): when `talents` were last read; a failed read keeps both
+    "talentGroup": 1,                         // optional (0.30+): the build (dual spec, 1 or 2) `talents` are from
+    "money": 123456,                          // optional: copper on hand; only its player sees it
+    "moneyAt": 1794330000,                    // when `money` was read (never at logout, where the game says 0); without it the server drops `money`
     "guild": { "name": "Unbound", "rank": "Member", "rankIndex": 5 },
     "talents": [ { "id": 134214, "rank": 5, "name": "Wand Specialization" } ],
     "equipment": {
@@ -143,6 +146,14 @@ used); the account page lists them with Disconnect.
                 { "name": "Auctionator", "version": "11.0.12", "notes": "Easier auction house" } ]
                                               // curse (## X-Curse-Project-ID) and notes (## Notes,
                                               // only without a curse ID, 120 chars): addon 0.20+
+    },
+    "keybinds": {                             // optional within version 7; not in live pixel snapshots
+      "capturedAt": 1794336950,
+      "set": 1,                               // 1 account-wide, 2 this character's own
+      "list": [ { "key": "SHIFT-F", "command": "ACTIONBUTTON2", "label": "Action Button 2",
+                  "category": "Action Bars",
+                  "action": { "type": "spell", "id": 585, "name": "Smite", "icon": "135924" } },
+                { "key": "W", "command": "MOVEFORWARD", "label": "Move Forward", "category": "Movement Keys" } ]
     }
   }
   ```
@@ -260,6 +271,39 @@ your last login or reload.
 - `reagentUseMine` (0.25.0): the same ranking for the player's own claimed
   characters, in a guild or not; per reagent, the professions where one of
   theirs would level, with only `users` (no "what's missing").
+- `waylaid` (0.26.0): who can fill each Waylaid Crate and Waylaid Supplies
+  item (`convex/waylaidUse.ts`). What each takes comes from the game's data
+  (`shared/waylaid.generated.ts`, docs/game-data.md); per profession that
+  makes it (knows a recipe that crafts it, smelting included) or gathers it
+  (`shared/gathering.ts`: Herbalism, Mining, Skinning, Fishing, and
+  Enchanting for disenchanted dust and shards, at the skill each asks for),
+  the best 3 guildmates and how many in all. `of`: how many of the crate's
+  bundles that profession supplies; `covers`: how many each person can.
+  Ranked by covers, then (makers) the color their best recipe for it
+  shows, then higher skill; the tooltip shows only the skill, so who can
+  supply all of a crate comes first without a count. With nobody: the closest gatherer (`closest`,
+  with `need`) or `nobody`. Raw cloth has no source, so a bundle of it
+  names nobody. `waylaidMine`: the same for your own characters, only
+  `users`. The tooltip shows it whether or not the item is bound (Supplies
+  are): it's who to ask for what goes in. Your characters follow "Show your
+  characters on reagents".
+- `liveMine` (0.27.0, `convex/liveMine.ts`): what the addon needs to redo
+  `reagentUseMine` and `waylaidMine` for the character being played
+  (`Guildie/Live.lua`), so a skill-up or a recipe learned since the last
+  reload shows at once. Per profession of the player's characters, the
+  recipes that can still give one of them skill-ups (left out: grey at the
+  lowest skill Guildie has for them) or that make something a Waylaid item
+  takes, with name, crafted item, colors, the trainer's skill (`learn`) and
+  non-vendor reagents; per character, the ids of those Guildie knows they
+  know; per Waylaid item, the bundles each of their professions gathers (at
+  what skill) or makes (with which recipes). In game, the character you're
+  on gets its rows from its live skill (the last read of the skill list) and
+  the recipes Guildie knows plus those its profession windows showed (matched
+  by crafted item, then name, like `matchRecipes`) plus "You have learned..."
+  messages this session (`ERR_LEARN_RECIPE_S`, `ERR_LEARN_SPELL_S`). Same
+  rules as the server's. With no `liveMine`, a character it doesn't list, or
+  no skill read yet, the tooltip keeps Guildie's rows; your other characters
+  always show Guildie's.
 - The older `reagents` (until 0.23.0 addons are gone): guild members whose known recipes use it, most recipes
   first (top 8). Built from Blizzard's recipe catalog (`apps/web/convex/recipes.ts`,
   weekly) and each member's known recipes (with their profile, hourly), in
@@ -290,7 +334,7 @@ your last login or reload.
   Alchemy)", up to 8, then "+2 more". With "Say
   why tooltips have nothing" ticked in the `/guildie` window
   (`GuildieDB.settings.sayWhyEmpty`, on by default), an item with nothing
-  to show gets one row instead: "Soulbound, can't be traded" (or Binds when
+  to show (or only your own "You" row) gets one row more: "Soulbound, can't be traded" (or Binds when
   picked up, Quest Item), "No guildmates need this", or "No guild data yet
   (needs the Guildie app)".
 - Gear upgrades (addon 0.5.0): `upgrades` holds the rules and stat weights
@@ -303,12 +347,12 @@ your last login or reload.
   Soulbound), scores it for each of them the same way
   (`Guildie/Upgrades.lua`, a port of `convex/shared/upgrades.ts`; both run
   `apps/addon/tests/upgrade_vectors.json`) and adds a row each for up to 3 people:
-  "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)", "Miller | possible upgrade (lvl 24)",
+  "Brisket | upgrade (Feral)", "Pip | possible upgrade (Str/Int/Agi)", "Miller | possible upgrade (in 2 lvls)",
   "Todd | possible upgrade (Enhancement, cloth)", "Skurg | empty slot (Arms)". Upgrade:
   15%+ better than what they wear there (and at least a point of their main
   stat), usable now, main spec, an armor type they want; what it gives
   up of their priority stats is noted ("upgrade (-3 Int)"). Possible upgrade: anything else 3%+ better,
-  their second spec, usable within 3 levels, or an armor type they don't
+  their second spec, usable within 5 levels, or an armor type they don't
   want. Empty slot: plain armor (no stats) for a slot they have nothing in. Nothing for items soulbound to
   you. The site's item panel lists the same, with why ("+6 Agility, +4
   Stamina over Embossed Leather Gloves"). About 20 KB of the file for a guild
@@ -361,13 +405,40 @@ your last login or reload.
 - The file is generated as data literals only (`packages/sync/src/luaData.ts`,
   tested), since the game runs addon files as code.
 
+## Guildmates online (in game, 0.27.0)
+
+`Guildie/Peers.lua`: guildmates who are online with Guildie tell each other
+their level, profession skills and worn gear over the game's addon channel
+to the guild (`C_ChatInfo.SendAddonMessage`, prefix `Guildie`, channel
+`GUILD`), so tooltips move on without anyone reloading:
+
+- Recipe items: "requires lvl 125 (at lvl 90)" uses their skill now.
+- Gear suggestions judge what they wear now, at their level now (the same
+  scoring as "For you", `liveMember`), and count them as active.
+
+Messages: `S1|name|level|Prof=rank;...` (with `|h` at login: "send me
+yours"), and the gear in two parts, `G1|name|seq|part|parts|slot:id:enchant:suffix,...`.
+Sent at login (after the 5-second read settles, with a random delay), on
+changes at most every 10 seconds, and in answer to a login at most once a
+minute. Setting: "Share your level, skills and gear with guildmates in game"
+(on by default; off sends nothing).
+
+Display only, for the session: never saved or uploaded, since any guild
+member could send anything; each player's own upload stays what Guildie
+records. Refused: another channel, a name the game's sender doesn't start
+with (`Todd` from `Todd`, `Todd-...` or `Todd ...`), numbers out of range,
+professions not in `PROFESSIONS`. Levels and skills only replace Guildie's
+when higher; gear only once every part of one read is in. Not used yet:
+guildmates' rows on reagent and Waylaid tooltips (their colors need each
+recipe's levels per guildmate).
+
 ## Notifications
 
 What happened to a player's requests, written once with its text when it
 happens (`convex/notifications.ts`, text and channels in
 `shared/notifications.ts`), kept 60 days:
 
-| Kind             | When                                 | Site inbox | Windows app | In game |
+| Kind             | When                                 | Site inbox | Desktop app | In game |
 | ---------------- | ------------------------------------ | ---------- | ----------- | ------- |
 | `craftClaimed`   | someone claims your craft            | yes        | yes         | yes     |
 | `craftSent`      | the claimant marks it sent           | yes        | yes         | yes     |
@@ -377,11 +448,11 @@ happens (`convex/notifications.ts`, text and channels in
 
 - **Site:** Personal → Notifications (`/notifications`), unread count in the
   sidebar. Opening it marks everything read.
-- **Windows app:** asks `POST /api/helper/notifications` every minute while
+- **Desktop app:** asks `POST /api/helper/notifications` every minute while
   connected and shows each as a system notification; clicking opens the
   request. Only ones from the last 24 hours, unread, each once (with the app
   on two computers, the first to ask shows it). Opt-in kinds (`itemsMailed`)
-  only when the app asks for them (an experimental switch in Settings → App;
+  only when the app asks for them (an experimental switch in Settings → Experimental;
   apps/desktop/README.md, which also covers the app's reload reminders).
 - **In game:** `GuildieData.notifications`, unread ones from the last 7 days;
   the addon prints each once in chat at login or `/reload`
@@ -459,7 +530,9 @@ on. The site sends, for each of the token owner's claimed characters
     "slug": "lich-braz", "id": 5122978,        // Blizzard id = the GUID's hex number
     "level": 36,
     "talents": { "total": 25, "trees": [ { "name": "Discipline", "points": 18 } ],
-                 "ranks": "135360:2,135363:5" },  // "id:rank" by id; absent if an id is unknown
+                 "ranks": "135360:2,135363:5",    // "id:rank" by id; absent if an id is unknown
+                 "builds": [ { "group": 1, "total": 25, "ranks": "..." },   // dual spec only:
+                             { "group": 2, "total": 25, "ranks": "..." } ] }, // every build
     "gear": { "1": 9492, "16": 2520 },           // inventory slot -> item id
     "professions": { "Tailoring": { "skill": 215, "recipes": 60 } },
     "synced": { "at": 1794336950000, "from": "game" }  // or "blizzard" (lastLoginAt)
@@ -475,6 +548,8 @@ by the GUID's id, else by name, and compares it with its last read:
 - Level: only when the game's is higher ("Level 23 (Guildie has 22)").
 - Talents: more points ("Talents: 3 more points"); fewer, or the same total
   with other ranks ("Talents changed (respec)"). An empty read says nothing.
+  With two builds (dual spec), the game's is compared with the same group's
+  build (else the one with the same talents), so swapping isn't a respec.
 - Gear: slots whose item differs, shirt and tabard ignored ("New gear:
   <name>" for one, "2 gear changes").
 - Professions (names the site knows): higher skill ("Tailoring 155 (Guildie
@@ -516,6 +591,12 @@ last session, so its time is `lastLoginAt`:
   and Blizzard has empty responses. So one empty source never hides the
   other's data, and a real removal (unlearning, a respec, abandoning quests)
   shows once Blizzard agrees, after the player logs out and the next sync.
+- Talents per build (dual spec): Blizzard's `/specializations` has every
+  talent group (in the game's order, so the position is the group); the
+  addon reads the one in use and says which (`talentGroup`; older addons
+  don't, so their read goes to the build it matches best). That group goes
+  through the rules above; the other is Blizzard's. The build in use is the
+  newer source's. `talentTrees` stays the active build for what reads one.
 - Under level 10 Blizzard has no profile, so everything is the addon's (the
   character page says so).
 - Known recipes: Blizzard's and the addon's together, per profession in the
@@ -680,6 +761,23 @@ tab) and on each guild's Addons page, summed up by addon
 (`convex/addons.ts`, rules in `convex/shared/addons.ts`). The player always
 sees their own.
 
+### Keybinds
+
+The addon reads every bound key (`GetNumBindings`/`GetBinding`, at most
+400) with the game's name for each command (`BINDING_NAME_*`) and its
+section. For action bar buttons it adds what the button holds
+(`GetActionInfo`, `GetActionTexture`): Blizzard's bars by the button
+frame's `action` (it follows stance and form pages), action bar addons'
+`CLICK` bindings by their button's action slot, stances
+(`GetShapeshiftFormInfo`) and pet actions (`GetPetActionInfo`). Read only:
+nothing changes a binding. Live pixel snapshots leave keybinds out (they're
+big and rarely change); they arrive with the `/reload` or logout upload.
+
+They go to `characterKeybinds` (newer read wins). Only the player who
+claimed the character sees them (the character's Keybinds tab, and their AI
+apps' `my_keybinds`) unless they make them public on that tab
+(`characterPreferences.keybindsPublic`; convex/keybinds.ts).
+
 ## Verified in game
 
 - Talent reading (names and ranks) in WoW: Forever.
@@ -693,6 +791,16 @@ sees their own.
   reagent tooltip's arrows draw inline.
 
 ## Not verified yet
+
+- Keybinds: that Forever has `GetBinding`, `GetActionInfo` and
+  `GetActionTexture` as modern clients do (file IDs for icons), the button
+  frames' names and `action` fields, and `GetPetActionInfo`'s return shape.
+
+- 0.27.0: that Forever delivers addon messages to the guild
+  (`C_ChatInfo.SendAddonMessage`, `CHAT_MSG_ADDON`) and how it names the
+  sender (`Todd`, `Todd-Bonzalezz` or `Todd Bonzalezz`; Peers.lua takes
+  all three), its throttle, and the "You have learned..." messages Live.lua
+  reads (`ERR_LEARN_RECIPE_S`, `ERR_LEARN_SPELL_S`).
 
 - The addon list (payload 7): that `C_AddOns.GetAddOnInfo` and
   `IsAddOnLoaded` take an index in Forever, and that `GetNumAddOns` leaves

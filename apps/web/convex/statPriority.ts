@@ -1,12 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation } from "./_generated/server";
+import { pickProfile } from "./helper";
 import { preferencesOf, updatePreferences } from "./preferences";
 import { vRegion, vTypeChoice } from "./schema";
 import { CLASS_RULES } from "./shared/proficiencies";
 import { steepnessOf, validStats, validTiers } from "./shared/statPriority";
 import { canPrefer, type TypeChoice as GearTypeChoice, typesOf } from "./shared/upgrades";
 import { CLASS_TOKENS, SPECS } from "./shared/weights";
+import { specInputs } from "./upgradeProfiles";
 import { requireUserId } from "./users";
 
 /**
@@ -14,7 +16,8 @@ import { requireUserId } from "./users";
  * another talent tree's, their own three to ten stats with how much each
  * counts next to the first (`tiers`; left out: Balanced), or (null) back to
  * their talents. Shown on the roster and the character page; gear
- * suggestions follow it.
+ * suggestions follow it. With dual spec, `spec` says whose: the main spec's
+ * (left out) or the off spec's.
  */
 export const set = mutation({
 	args: {
@@ -25,9 +28,23 @@ export const set = mutation({
 			v.object({ tree: v.number() }),
 			v.object({ stats: v.array(v.string()), tiers: v.optional(v.array(v.number())) }),
 		),
+		spec: v.optional(v.union(v.literal("main"), v.literal("off"))),
 	},
-	handler: async (ctx, { region, slug, choice }) => {
-		await setStatPriority(ctx, await requireUserId(ctx), region, slug, choice);
+	handler: async (ctx, { region, slug, choice, spec }) => {
+		await setStatPriority(ctx, await requireUserId(ctx), region, slug, choice, spec);
+	},
+});
+
+/**
+ * Dual spec: the player who claimed a character picks which build (talent
+ * group 1 or 2) is its main spec. Gear suggestions count the main spec's as
+ * upgrades and the other's as possible ones. Each build keeps its stat
+ * priority.
+ */
+export const setMainSpec = mutation({
+	args: { region: vRegion, slug: v.string(), group: v.number() },
+	handler: async (ctx, { region, slug, group }) => {
+		await setMainSpecFor(ctx, await requireUserId(ctx), region, slug, group);
 	},
 });
 
@@ -85,6 +102,7 @@ export async function setStatPriority(
 	region: Region,
 	slug: string,
 	choice: Choice,
+	spec: "main" | "off" = "main",
 ) {
 	const claim = (
 		await ctx.db
@@ -111,7 +129,50 @@ export async function setStatPriority(
 		const token = classId !== undefined ? CLASS_TOKENS[classId] : undefined;
 		if (!token || !SPECS[token]?.[choice.tree]) throw new ConvexError("No such talent tree.");
 	}
-	await updatePreferences(ctx, claim, { statPriority: choice ?? undefined });
+	await updatePreferences(
+		ctx,
+		claim,
+		spec === "off" ? { offStatPriority: choice ?? undefined } : { statPriority: choice ?? undefined },
+	);
+}
+
+/** `setMainSpec`, for a given player (the site, or an AI app acting for them: convex/mcp.ts). */
+export async function setMainSpecFor(
+	ctx: MutationCtx,
+	userId: Id<"users">,
+	region: Region,
+	slug: string,
+	group: number,
+) {
+	if (group !== 1 && group !== 2) throw new ConvexError("No such spec.");
+	const claim = await claimOf(ctx, userId, region, slug);
+	const prefs = await preferencesOf(ctx, claim);
+	if ((prefs.mainSpec ?? 1) === group) return;
+	// Only with two builds: swapping on one would hide its stat priority.
+	const row = await ctx.db
+		.query("characters")
+		.withIndex("by_slug", (q) => q.eq("flavor", claim.flavor).eq("region", claim.region).eq("slug", claim.slug))
+		.first();
+	if (!row || specInputs(await pickProfile(ctx, row), prefs).off === undefined) {
+		throw new ConvexError("This character has only one talent build.");
+	}
+	// Each build keeps its stat priority: the main spec's becomes the off spec's.
+	await updatePreferences(ctx, claim, {
+		mainSpec: group === 1 ? undefined : group,
+		statPriority: prefs.offStatPriority,
+		offStatPriority: prefs.statPriority,
+	});
+}
+
+async function claimOf(ctx: MutationCtx, userId: Id<"users">, region: Region, slug: string) {
+	const claim = (
+		await ctx.db
+			.query("ownedCharacters")
+			.withIndex("by_slug", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
+			.collect()
+	).find((c) => c.userId === userId);
+	if (!claim) throw new ConvexError("Only the player who claimed this character can change it.");
+	return claim;
 }
 
 /** `setGear`, for a given player (the site, or an AI app acting for them: convex/mcp.ts). */

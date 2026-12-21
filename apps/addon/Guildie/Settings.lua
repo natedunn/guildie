@@ -10,6 +10,7 @@ function ns.settings()
     if s.showTracked == nil then s.showTracked = true end
     if s.showMineReagents == nil then s.showMineReagents = true end
     if s.dialogueUI == nil then s.dialogueUI = true end
+    if s.shareInGame == nil then s.shareInGame = true end
     return s
 end
 
@@ -136,6 +137,8 @@ function ns.buildSettingsRows(parent, width, changed)
     preference("Say whether items are an upgrade for you", "showForYou")
     preference("Say how many you need for tracked crafts", "showTracked")
     preference("Show your characters on reagents", "showMineReagents")
+    preference("Share your level, skills and gear with guildmates in game", "shareInGame")
+    note("Guildmates with Guildie see them on their tooltips right away, without a reload. Only while you're online; nothing is saved.", nil, 24)
     preference("Guildie in Dialogue UI tooltips", "dialogueUI")
     note("Experimental. Adds Guildie to the quest window's item tooltips when the Dialogue UI addon is installed.", nil, 24)
     return rows, function() for _, update in ipairs(updates) do update() end end, controls

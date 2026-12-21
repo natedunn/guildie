@@ -10,7 +10,9 @@ import { recipeSkill } from "./shared/recipeSkills";
 // batches. Characters' known recipes come with their profiles (sync.ts).
 // The items that teach them (patterns, plans...): recipeItems.ts.
 
-const REFRESH_MS = 7 * 24 * 3600_000;
+// Under the cron's 7 days: rows saved minutes into last week's run must count as
+// old by this week's, or they'd refresh only every other week.
+const REFRESH_MS = 6 * 24 * 3600_000;
 const BATCH = 25;
 const BATCH_STAGGER_MS = 3_000;
 
@@ -175,5 +177,39 @@ export const forProgress = internalQuery({
 		return all
 			.filter((r) => recipeSkill(r.recipeId))
 			.map(({ recipeId, profession, reagents }) => ({ recipeId, profession, reagents }));
+	},
+});
+
+/** Every recipe of these professions, with name, crafted item and reagents (liveMine.ts, for guildData). */
+export const ofProfessions = internalQuery({
+	args: { professions: v.array(v.string()) },
+	handler: async (ctx, { professions }) => {
+		const wanted = new Set(professions);
+		const all = await ctx.db.query("recipes").collect();
+		return all
+			.filter((r) => wanted.has(r.profession))
+			.map(({ recipeId, profession, name, craftedItemId, reagents }) => ({
+				recipeId,
+				profession,
+				name,
+				...(craftedItemId ? { craftedItemId } : {}),
+				reagents: reagents.map(({ itemId, quantity }) => ({ itemId, quantity })),
+			}));
+	},
+});
+
+/** Recipes that craft any of these items (waylaidUse.ts, for guildData). */
+export const makers = internalQuery({
+	args: { itemIds: v.array(v.number()) },
+	handler: async (ctx, { itemIds }) => {
+		const out: { recipeId: number; profession: string; craftedItemId: number }[] = [];
+		for (const itemId of itemIds) {
+			const rows = await ctx.db
+				.query("recipes")
+				.withIndex("by_craftedItemId", (q) => q.eq("craftedItemId", itemId))
+				.collect();
+			for (const r of rows) out.push({ recipeId: r.recipeId, profession: r.profession, craftedItemId: itemId });
+		}
+		return out;
 	},
 });

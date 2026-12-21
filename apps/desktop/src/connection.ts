@@ -17,8 +17,10 @@ import {
 	SyncEngine,
 	savedLivePixelsEnabled,
 	savedVariablesAt,
+	toLocation,
 } from "@guildie/sync";
 import { app, net } from "electron";
+import { type BackupStatus, Backups } from "./backups.ts";
 import { type CaptureConfig, LivePixels, type PixelStatus } from "./live-pixels.ts";
 import { forgetToken, loadToken, NOTIFY_OPTIONS, type NotifyOption, saveToken, settings } from "./settings.ts";
 import type { UpdateState } from "./updater.ts";
@@ -31,6 +33,8 @@ export type Status = {
 	 * `reloadRemindersAvailable` false where the app can't tell WoW is open.
 	 */
 	notify: Record<NotifyOption, boolean> & { reloadRemindersAvailable: boolean };
+	/** UI backups (backups.ts). */
+	backups: BackupStatus;
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
 	livePixels?: PixelStatus;
@@ -71,6 +75,12 @@ const NOTIFY_MS = 60_000;
  */
 const WOW_CLOSED_CHECK_MS = 5_000;
 const WOW_OPEN_CHECK_MS = 30_000;
+/**
+ * How often to send where the player is for the guild map (live sync only).
+ * Only a position read in the last LOCATION_FRESH_MS counts: WoW in front.
+ */
+const LOCATION_MS = 2 * 60_000;
+const LOCATION_FRESH_MS = 30_000;
 
 export class Connection {
 	/** The site's origin, which the token is kept under. */
@@ -95,9 +105,12 @@ export class Connection {
 	private readonly reloadReminder = new ReloadReminder((text) => {
 		if (settings.notifyOn("reloadReminders")) this.onReloadReminder(text);
 	});
+	readonly backups: Backups;
 	private readonly pixels: LivePixels | undefined;
 	private pixelStatus: PixelStatus | undefined;
 	private pixelsEnabled = false;
+	private liveRecord: { at: number; data: Record<string, unknown> } | undefined;
+	private lastLocation = 0;
 	private readonly automaticPixels: boolean;
 	private readonly listeners = new Set<(status: Status) => void>();
 	/** Notices for the user (shown as notifications by main; clicking opens `url` if given). */
@@ -137,11 +150,19 @@ export class Connection {
 				onUnmatched: (names) =>
 					this.onNotice(
 						"Guildie",
-						`Not on your Guildie characters yet: ${names.join(", ")}. Click to manage them.`,
+						`Not on your Guildie characters yet: ${names.join(", ")}. Click to refresh your characters.`,
 						`${this.origin}/settings#unclaimed`,
 					),
 			},
 			join(app.getPath("userData"), "sync-outbox"),
+		);
+		this.backups = new Backups(
+			this.api,
+			log,
+			join(app.getPath("userData"), "backup-undo"),
+			() => this.sync.wowFolder,
+			async () => (canTellWowRunning ? await wowRunning(log) : undefined),
+			() => this.emit(),
 		);
 		if (pixelConfig)
 			this.pixels = new LivePixels(
@@ -154,6 +175,9 @@ export class Connection {
 					log(`Live pixels: ${state}`);
 					this.emit();
 				},
+				(data) => {
+					this.liveRecord = { at: Date.now(), data };
+				},
 			);
 	}
 
@@ -165,6 +189,7 @@ export class Connection {
 				reloadReminders: canTellWowRunning && settings.notifyOn("reloadReminders"),
 				reloadRemindersAvailable: canTellWowRunning,
 			},
+			backups: this.backups.status,
 			livePixelsEnabled: this.pixelsEnabled,
 			livePixelsAvailable: !!this.pixels,
 			livePixels: this.pixelStatus,
@@ -218,6 +243,7 @@ export class Connection {
 
 	stop() {
 		clearInterval(this.timer);
+		this.backups.stop();
 		this.pixels?.stop();
 		this.sync.reset(false);
 	}
@@ -260,7 +286,10 @@ export class Connection {
 		void wowRunning(this.log)
 			.then(async (running) => {
 				const opened = running && !this.wowOpen;
+				const closed = !running && this.wowOpen;
 				this.wowOpen = running;
+				// The game saved its settings on the way out: back them up (if that's on).
+				if (closed) this.backups.soon(15_000);
 				if (opened) {
 					this.log("WoW opened: downloading guild data");
 					await this.sync.refreshGuildData();
@@ -297,6 +326,7 @@ export class Connection {
 				this.lastNotifications = Date.now();
 				void this.checkNotifications();
 			}
+			this.sendLocation();
 			return this.sync.tick();
 		}
 		// Offline at start (or since): try the saved token again every minute.
@@ -304,6 +334,16 @@ export class Connection {
 			this.lastRetry = Date.now();
 			await this.verify().catch(() => undefined);
 		}
+	}
+
+	/** Where the player is, for the guild map: every LOCATION_MS while live sync reads the game. */
+	private sendLocation() {
+		const live = this.liveRecord;
+		if (!live || Date.now() - live.at > LOCATION_FRESH_MS || Date.now() - this.lastLocation < LOCATION_MS) return;
+		const location = toLocation(live.data);
+		if (!location) return;
+		this.lastLocation = Date.now();
+		this.api.location(location).catch((e: Error) => this.log(`Couldn't send location: ${e.message}`));
 	}
 
 	/** The site's notifications for this account, shown once each (notifications.ts on the site). */
@@ -329,6 +369,8 @@ export class Connection {
 		this.updatePixelCapture();
 		if (this.api.token) this.keepToken(this.api.token);
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		// Catch up on changes made while the app wasn't running (skipped if WoW is open).
+		this.backups.soon(2 * 60_000);
 		if (!me.characters.length)
 			this.onNotice("Guildie", "No claimed characters yet. Claim them on your Guildie account page.");
 		this.emit();
@@ -364,6 +406,7 @@ export class Connection {
 		this.pixels?.stop();
 		this.updatePixelCapture();
 		this.log(`Connected to ${this.origin} as ${this.account}`);
+		this.backups.soon(2 * 60_000);
 		this.emit();
 	}
 

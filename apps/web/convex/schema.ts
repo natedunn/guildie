@@ -46,6 +46,17 @@ export const vTalentTree = v.object({
 	talents: v.array(v.object({ id: v.optional(v.number()), name: v.string(), rank: v.number() })),
 });
 
+/**
+ * One of a character's talent builds (dual spec): the game's talent group
+ * (1 or 2), whether it's the one in use, and its trees with points, most
+ * points first.
+ */
+export const vTalentGroup = v.object({
+	group: v.number(),
+	active: v.boolean(),
+	trees: v.array(vTalentTree),
+});
+
 export const vProfession = v.object({
 	id: v.number(),
 	name: v.string(),
@@ -130,6 +141,11 @@ export const vViewPrefPages = {
 			unclaimed: v.optional(v.boolean()),
 		}),
 	),
+	/**
+	 * The roster views the player saved: a name and its columns (the column
+	 * keys in src/routes/g/$region/$slug/index.tsx). Their own, nobody else's.
+	 */
+	rosterViews: v.optional(v.array(v.object({ name: v.string(), cols: v.array(v.string()) }))),
 };
 
 export default defineSchema({
@@ -140,6 +156,8 @@ export default defineSchema({
 		name: v.optional(v.string()),
 		/** Don't show my BattleTag to guildmates on the roster (Account page). */
 		hideBattletag: v.optional(v.boolean()),
+		/** Don't show where my characters are on the guild map (Account page; locations.ts). */
+		hideLocation: v.optional(v.boolean()),
 		/**
 		 * The character the player marked as their main (Account page), if
 		 * any. Counts only while they still claim it; the roster marks it.
@@ -205,9 +223,14 @@ export default defineSchema({
 		averageItemLevel: v.optional(v.number()),
 		equipment: v.optional(v.array(vEquippedItem)),
 		professions: v.optional(v.array(vProfession)),
-		/** Trees with points spent, most points first. */
+		/** Trees with points spent, most points first: the active talent group's. */
 		talentTrees: v.optional(v.array(vTalentTree)),
-		/** When we first saw Blizzard's current talentTrees (compared with addon uploads). */
+		/**
+		 * Every talent group (dual spec), from the same fetch as `talentTrees`.
+		 * Unset until the character's next sync after dual spec support.
+		 */
+		talentGroups: v.optional(v.array(vTalentGroup)),
+		/** When we first saw Blizzard's current builds change (a swap alone doesn't count). */
 		talentsChangedAt: v.optional(v.number()),
 		/**
 		 * Per part, the `lastLoginAt` of the sync that last fetched it. A part
@@ -276,6 +299,31 @@ export default defineSchema({
 	 * to refresh or forget. `forgotten`: the player said it's gone (deleted, or
 	 * not theirs); uploads skip it quietly, and a claim still wins.
 	 */
+	/**
+	 * Where a character was last seen in game, for the guild map
+	 * (locations.ts): one row per character, rewritten every couple of
+	 * minutes while its player has live sync on in the desktop app. `map`,
+	 * `x`, `y`: the position on a world map (shared/worldMap.ts); unset in
+	 * dungeons. `guildId`: the character's guild when it was written.
+	 */
+	characterLocations: defineTable({
+		flavor: vFlavor,
+		region: vRegion,
+		slug: v.string(),
+		userId: v.id("users"),
+		guildId: v.optional(v.id("guilds")),
+		zone: v.optional(v.string()),
+		subzone: v.optional(v.string()),
+		map: v.optional(v.number()),
+		x: v.optional(v.number()),
+		y: v.optional(v.number()),
+		/** ms, server time. */
+		at: v.number(),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_guild", ["guildId", "at"])
+		.index("by_user", ["userId"]),
+
 	unclaimedCharacters: defineTable({
 		userId: v.id("users"),
 		/** From the in-game GUID; the same id Battle.net's account list has. */
@@ -332,6 +380,15 @@ export default defineSchema({
 		 */
 		statPriority: v.optional(vStatPriority),
 		/**
+		 * Dual spec: which talent group (1 or 2) is the main spec, if the
+		 * player chose (unset: group 1, the game's primary). `statPriority`
+		 * is the main spec's; `offStatPriority` the other build's, the same
+		 * kind of choice. Changing the main spec swaps them, so each stays
+		 * with its build.
+		 */
+		mainSpec: v.optional(v.number()),
+		offStatPriority: v.optional(vStatPriority),
+		/**
 		 * The armor and weapon types this character prefers, if the player
 		 * chose (armor and weapon subclass ids): others count less in gear
 		 * suggestions, or (strict) aren't suggested (shared/upgrades.ts).
@@ -349,6 +406,11 @@ export default defineSchema({
 		 * (shared/characters.ts).
 		 */
 		sidebar: v.optional(v.boolean()),
+		/**
+		 * Anyone who can see the character sees its keybinds (true), or only
+		 * its player (unset) (convex/keybinds.ts).
+		 */
+		keybindsPublic: v.optional(v.boolean()),
 		updatedAt: v.number(),
 	}).index("by_user_slug", ["userId", "flavor", "region", "slug"]),
 
@@ -374,6 +436,11 @@ export default defineSchema({
 		label: v.string(),
 		createdAt: v.number(),
 		lastUsedAt: v.optional(v.number()),
+		/**
+		 * When this computer last backed up or restored the player's UI
+		 * (backups.ts): a newer backup from another computer is mentioned in game.
+		 */
+		backupSeenAt: v.optional(v.number()),
 	})
 		.index("by_tokenHash", ["tokenHash"])
 		.index("by_user", ["userId"]),
@@ -402,7 +469,9 @@ export default defineSchema({
 		 * still says "Connected" instead of "expired".
 		 */
 		collectedAt: v.optional(v.number()),
-	}).index("by_code", ["code"]),
+	})
+		.index("by_code", ["code"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * One-time codes the desktop app swaps for a signed-in session in its own
@@ -413,7 +482,9 @@ export default defineSchema({
 		codeHash: v.string(),
 		userId: v.id("users"),
 		expiresAt: v.number(),
-	}).index("by_codeHash", ["codeHash"]),
+	})
+		.index("by_codeHash", ["codeHash"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * The latest in-game snapshot per character, uploaded by the helper from
@@ -434,10 +505,16 @@ export default defineSchema({
 		level: v.optional(v.number()),
 		xp: v.optional(v.number()),
 		xpMax: v.optional(v.number()),
+		/** Gold on hand, in copper. Private: only the character's own player sees it. */
+		money: v.optional(v.number()),
+		/** When `money` was read, ms. Without it `money` is an older addon's logout read, always 0: ignore it. */
+		moneyAt: v.optional(v.number()),
 		classToken: v.optional(v.string()),
 		raceToken: v.optional(v.string()),
 		guild: v.optional(v.object({ name: v.string(), rank: v.optional(v.string()), rankIndex: v.optional(v.number()) })),
 		talentTrees: v.array(vTalentTree),
+		/** The talent group (1 or 2) `talentTrees` were read from (addon 0.30+); older addons don't say. */
+		talentGroup: v.optional(v.number()),
 		/**
 		 * When the talents were last read successfully (addon 0.19+). A failed
 		 * read keeps the last talents and this time; older addons don't send it,
@@ -485,7 +562,9 @@ export default defineSchema({
 		/** Additive completion confirmations from the addon; never removed by an older upload. */
 		completedQuestIds: v.optional(v.array(v.number())),
 		deliveryIds: v.optional(v.array(v.string())),
-	}).index("by_slug", ["flavor", "region", "slug"]),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * Blizzard's id and name for each class's talent trees, learned from synced
@@ -581,6 +660,87 @@ export default defineSchema({
 		.index("by_professionId", ["professionId"]),
 
 	/**
+	 * Forever AH's number for each auction house (its house URLs use it
+	 * instead of Blizzard's `houseId`, shared/auctions.ts HOUSES), refreshed
+	 * from its house list, and how far Guildie's copy of the house has got
+	 * (auctionMirror.ts).
+	 */
+	auctionHouses: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		houseKey: v.number(),
+		/** When Forever AH last read this house from Blizzard (ms). */
+		lastSnapshot: v.optional(v.number()),
+		checkedAt: v.number(),
+		/** The snapshot Guildie's copy is of, once a whole copy is done (ms). */
+		mirroredSnapshot: v.optional(v.number()),
+		/** Items up for sale in that copy. */
+		listedCount: v.optional(v.number()),
+		/** Last time a player asked for this house when it isn't one of their guilds' (WANTED_MS). */
+		wantedAt: v.optional(v.number()),
+	}).index("by_house", ["region", "houseId"]),
+
+	/**
+	 * Guildie's copy of the auction houses players use: one row per item per
+	 * house, written by the mirror (auctionMirror.ts) only when the item's
+	 * numbers change. `listed: false` once it's no longer up. Prices are
+	 * copper per unit. Pages read only this.
+	 */
+	auctionPrices: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		itemId: v.number(),
+		listed: v.boolean(),
+		/** The item's name and quality as Forever AH gives them (for search and the list). */
+		name: v.optional(v.string()),
+		quality: v.optional(v.string()),
+		minUnit: v.optional(v.number()),
+		p10Unit: v.optional(v.number()),
+		medianUnit: v.optional(v.number()),
+		quantity: v.optional(v.number()),
+		listings: v.optional(v.number()),
+		marketValue: v.optional(v.number()),
+		changePct: v.optional(v.number()),
+		soldPerDay: v.optional(v.number()),
+		/** The house snapshot's time (ms) when these numbers last changed. */
+		asOf: v.optional(v.number()),
+		fetchedAt: v.number(),
+	})
+		.index("by_house_item", ["region", "houseId", "itemId"])
+		.index("by_house_listings", ["region", "houseId", "listed", "listings"])
+		.index("by_house_median", ["region", "houseId", "listed", "medianUnit"])
+		.index("by_house_change", ["region", "houseId", "listed", "changePct"])
+		.index("by_house_name", ["region", "houseId", "listed", "name"])
+		.searchIndex("search_name", { searchField: "name", filterFields: ["region", "houseId", "listed"] }),
+
+	/** A copy of one house in progress: the snapshot, how far it's got, and which items were up. */
+	auctionRuns: defineTable({
+		region: vRegion,
+		houseId: v.number(),
+		snapshot: v.number(),
+		offset: v.number(),
+		/** Done reading: the items not seen are being marked as no longer up. */
+		sweeping: v.boolean(),
+		startedAt: v.number(),
+		/** Which chain is copying it (auctionMirror.ts CHAINS); unset is 0. */
+		slot: v.optional(v.number()),
+	}).index("by_house", ["region", "houseId"]),
+
+	/** The items up for sale in one page of a run (auctionRuns), up to MARKET_PAGE. */
+	auctionRunPages: defineTable({
+		runId: v.id("auctionRuns"),
+		itemIds: v.array(v.number()),
+	}).index("by_run", ["runId"]),
+
+	/** One row per chain of the mirror (`slot`, unset is 0): until when it holds the right to call Forever AH. */
+	auctionMirror: defineTable({
+		slot: v.optional(v.number()),
+		leaseUntil: v.number(),
+		/** Forever AH failures in a row; the chain waits RETRY_MS after each, and stops after MAX_FAILURES. */
+		failures: v.optional(v.number()),
+	}),
+
+	/**
 	 * Forever items we show: equipped gear, crafted items and reagents. Name,
 	 * quality, icon and tooltip from Blizzard's static data (items.ts).
 	 */
@@ -599,7 +759,12 @@ export default defineSchema({
 		 * Optional: items saved before it get it from `items.backfillDescriptions`.
 		 */
 		description: v.optional(v.string()),
+		/** Last looked up, whether or not anything new came back. */
 		syncedAt: v.number(),
+		/** When `tooltip` was read: from Blizzard's item data, or the logout of the character wearing it. */
+		tooltipAt: v.optional(v.number()),
+		/** Blizzard's item endpoint 404s on it, so worn gear keeps it current (shared/itemHints.ts). Absent: not known yet. */
+		unlisted: v.optional(v.boolean()),
 	})
 		.index("by_itemId", ["itemId"])
 		// The daily refresh, oldest first (items.refreshStale).
@@ -781,6 +946,41 @@ export default defineSchema({
 		.index("by_user", ["userId"]),
 
 	/**
+	 * Each character's keybinds from the Guildie addon: every bound key and,
+	 * for action bar keys, what they cast (shared/keybinds.ts). Only its
+	 * player sees them unless they make them public
+	 * (characterPreferences.keybindsPublic, convex/keybinds.ts).
+	 */
+	characterKeybinds: defineTable({
+		userId: v.id("users"),
+		flavor: vFlavor,
+		region: vRegion,
+		slug: v.string(),
+		capturedAt: v.number(),
+		/** The game's binding set: 1 account-wide, 2 this character's own. */
+		set: v.optional(v.number()),
+		list: v.array(
+			v.object({
+				key: v.string(),
+				command: v.string(),
+				label: v.optional(v.string()),
+				category: v.optional(v.string()),
+				action: v.optional(
+					v.object({
+						type: v.string(),
+						id: v.optional(v.number()),
+						name: v.optional(v.string()),
+						icon: v.optional(v.string()),
+					}),
+				),
+			}),
+		),
+		receivedAt: v.number(),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_user", ["userId"]),
+
+	/**
 	 * Guild requests: a member asks for an item or a craft, a guildmate claims
 	 * it, the requester marks it done. Only the guild's signed-in members see
 	 * them. Rules: convex/shared/requests.ts.
@@ -804,9 +1004,11 @@ export default defineSchema({
 			v.literal("craftWithdrawn"),
 			v.literal("craftBackedOut"),
 			v.literal("itemsMailed"),
+			v.literal("rosterPending"),
+			v.literal("rosterJoined"),
 		),
 		requestId: v.optional(v.id("requests")),
-		/** Who did it, when someone did. */
+		/** Who did it, when someone did; for roster kinds, the player's own character. */
 		actor: v.optional(vRequestCharacter),
 		/** Written once, when it happened: "Miller will craft your Silk Bandage ×2". */
 		text: v.string(),
@@ -814,7 +1016,7 @@ export default defineSchema({
 		link: v.string(),
 		at: v.number(),
 		readAt: v.optional(v.number()),
-		/** A Windows app showed it (or skipped it: not a desktop kind). */
+		/** A desktop app showed it (or skipped it: not a desktop kind). */
 		toastedAt: v.optional(v.number()),
 	})
 		.index("by_user", ["userId", "at"])
@@ -954,6 +1156,12 @@ export default defineSchema({
 		 * connection made before writing existed.
 		 */
 		canWrite: v.optional(v.boolean()),
+		/**
+		 * The player let it act for them in their guilds: make, answer and
+		 * close requests, track crafts, mark notifications read (OAuth scope
+		 * guildie:act). Unset for connections made before that existed.
+		 */
+		canAct: v.optional(v.boolean()),
 	}).index("by_user", ["userId"]),
 
 	/**
@@ -1030,4 +1238,32 @@ export default defineSchema({
 		curseId: v.number(),
 		fetchedAt: v.number(),
 	}).index("by_folder", ["folder"]),
+
+	/**
+	 * UI backups (backups.ts): a player's WoW: Forever UI and addon settings
+	 * from one WoW account folder on one computer, uploaded by the Windows
+	 * app. The file itself is in R2 (`guildie-backups`, private) at `key`;
+	 * this is the list. `pending` until the upload is confirmed. Private to
+	 * the player; never shown to anyone else.
+	 */
+	uiBackups: defineTable({
+		userId: v.id("users"),
+		/** The computer (its app token; the token may be gone since) and its label then. */
+		tokenId: v.id("helperTokens"),
+		computer: v.string(),
+		/** The WoW account folder (WTF/Account/<this>). */
+		wowAccount: v.string(),
+		key: v.string(),
+		status: v.union(v.literal("pending"), v.literal("ready")),
+		size: v.number(),
+		sha256: v.string(),
+		fileCount: v.number(),
+		/** Character folders inside ("<realm>/<name>"), for restoring one character. */
+		characters: v.array(v.string()),
+		/** What was left out ("Auctionator: AUCTIONATOR_PRICE_DATABASE"), so the page can say. */
+		skipped: v.array(v.string()),
+		createdAt: v.number(),
+	})
+		.index("by_user", ["userId", "createdAt"])
+		.index("by_user_account", ["userId", "wowAccount", "createdAt"]),
 });

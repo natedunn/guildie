@@ -1,7 +1,7 @@
 ---
 
 name: tanstack-start-routes
-description: How pages are built in Guildie's TanStack Start app (apps/web/src/routes). Use when adding or changing a page, a layout, tabs, search params, breadcrumbs or page titles, loading Convex data for a page, writing data from the UI, or when something differs between server render, browser and the Windows app.
+description: How pages are built in Guildie's TanStack Start app (apps/web/src/routes). Use when adding or changing a page, a layout, tabs, search params, breadcrumbs or page titles, loading Convex data for a page, writing data from the UI, or when something differs between server render, browser and the desktop app.
 ---
 
 # TanStack Start routes in Guildie
@@ -109,7 +109,7 @@ roster (`g/$region/$slug/index.tsx`).
 (`src/lib/breadcrumbs.ts`) come from matched routes' `loaderData` (`name`,
 `guild`) and `TAB_LABELS`; a new tab route needs an entry there.
 
-## SSR, the browser and the Windows app
+## SSR, the browser and the desktop app
 
 - The root `beforeLoad` gets the auth token (`getAuthToken`) and
   `readDesktopInfo()`, which parses ` GuildieDesktop/<version>` (and

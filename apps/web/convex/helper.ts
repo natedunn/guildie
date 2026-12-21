@@ -17,16 +17,20 @@ import { type AddonView, addonView } from "./addonView";
 import { sha256 } from "./claims";
 import { noteLevel } from "./feed";
 import { storeTrainers } from "./learnLevels";
-import { forGame, takeToasts as takeToastsFor } from "./notifications";
+import { type LiveMine, liveMine } from "./liveMine";
+import { forGame, notifyRoster, takeToasts as takeToastsFor } from "./notifications";
+import { pendingFromClaim } from "./pending";
 import { addRecipes, dropGoneRecipes, mergeProfile, type Profession } from "./profile";
 import { type ProgressMember, type ProgressUser, type ReagentUse, reagentProgress } from "./reagentProgress";
 import { type ReagentRecipe, type ReagentUser, reagentSuggestions, reagentsNeedingQuality } from "./reagentSuggestions";
 import { heldUnlearned, recipeItemsFor } from "./recipeItems";
 import { type AddonCraft, type AddonRequest, addonRequests, refreshMats } from "./requests";
 import type { vTalentTree } from "./schema";
+import { backupNotice, backupNoticeText, NOTICE_WINDOW_MS } from "./shared/backups";
 import { keepBuild } from "./shared/fishing";
 import { TALENT_TREE_BY_ID } from "./shared/foreverTalents";
 import type { ItemInfo } from "./shared/itemInfo";
+import { keepExistingKeybinds } from "./shared/keybinds";
 import { mergeCompletedQuestIds } from "./shared/quests";
 import { addonRecipes, type PackedAddonRecipes, packAddonRecipes } from "./shared/recipeStatus";
 import { type Rules, type UpgradeMember, upgradeRules } from "./shared/upgrades";
@@ -34,6 +38,7 @@ import { trackedReagents } from "./tracking";
 import { noteUnclaimed } from "./unclaimed";
 import { memberForUpgrades } from "./upgradeProfiles";
 import { requireUserId } from "./users";
+import { type WaylaidPerson, type WaylaidUse, waylaidItems, waylaidUse } from "./waylaidUse";
 
 // The desktop helper (apps/helper) uploads what the Guildie addon
 // (apps/addon) saved in game. It authenticates with a token the player makes
@@ -76,7 +81,7 @@ export const revokeToken = mutation({
 	},
 });
 
-async function tokenOwner(ctx: QueryCtx, token: string) {
+export async function tokenOwner(ctx: QueryCtx, token: string) {
 	if (!token.startsWith("gld_")) return null;
 	const tokenHash = await sha256(token);
 	return await ctx.db
@@ -86,7 +91,7 @@ async function tokenOwner(ctx: QueryCtx, token: string) {
 }
 
 /**
- * For the Windows app, every minute: notifications to show as system
+ * For the desktop app, every minute: notifications to show as system
  * notifications, each once (notifications.ts takeToasts). null: unknown token.
  */
 export const takeToasts = mutation({
@@ -234,6 +239,7 @@ export const ingest = mutation({
 							raceToken: c.raceToken,
 							guild: c.guild,
 							talentTrees: await treesFromRanks(ctx, c.talents),
+							talentGroup: c.talentGroup,
 							talentsCapturedAt: c.talentsAt,
 						}
 					: {
@@ -246,8 +252,17 @@ export const ingest = mutation({
 							raceToken: existing.raceToken,
 							guild: existing.guild,
 							talentTrees: existing.talentTrees,
+							talentGroup: existing.talentGroup,
 							talentsCapturedAt: existing.talentsCapturedAt,
 						};
+
+			// Gold has its own read time: an upload without one keeps what we had.
+			const money =
+				c.moneyAt !== undefined && c.moneyAt >= (existing?.moneyAt ?? 0)
+					? { money: c.money, moneyAt: c.moneyAt }
+					: existing?.moneyAt !== undefined
+						? { money: existing.money, moneyAt: existing.moneyAt }
+						: {};
 
 			const incomingGear: SnapshotFields["equipment"] = c.equipment && {
 				capturedAt: c.equipment.capturedAt,
@@ -305,6 +320,7 @@ export const ingest = mutation({
 				userId: row.userId,
 				...key,
 				...top,
+				...money,
 				receivedAt: now,
 				equipment,
 				professions,
@@ -318,6 +334,14 @@ export const ingest = mutation({
 			};
 			if (!existing) await ctx.db.insert("addonSnapshots", snapshot);
 			else await ctx.db.replace(existing._id, snapshot);
+			// In a guild Guildie has, but not on Blizzard's roster yet: say so, once.
+			if (!character) {
+				const pending = await pendingFromClaim(ctx, match);
+				if (pending.guild) {
+					const { name, slug, classId } = pending.character;
+					await notifyRoster(ctx, row.userId, pending.guild, "rosterPending", { name, slug, classId });
+				}
+			}
 			// A level the game shows before Blizzard's roster does: the guild's feed,
 			// at the time the addon saw it reached (else as of this read, roughly).
 			if (character && top.level) {
@@ -340,6 +364,7 @@ export const ingest = mutation({
 			accepted.push(match.slug);
 			if (c.addons && (!addons || c.addons.capturedAt > addons.capturedAt)) addons = c.addons;
 			if (c.inventory && (await storeInventory(ctx, row.userId, key, c.inventory, now))) inventoryChanged = true;
+			if (c.keybinds) await storeKeybinds(ctx, row.userId, key, c.keybinds, now);
 
 			// Icons (and names, where Blizzard's item API has none) for gear we
 			// haven't seen yet, with the game's tooltip as the fallback.
@@ -461,6 +486,29 @@ async function storeInventory(
 	return true;
 }
 
+/** A newer keybinds read (or another player's upload after a re-claim) replaces the last. */
+async function storeKeybinds(
+	ctx: MutationCtx,
+	userId: Id<"users">,
+	key: Pick<Doc<"characters">, "flavor" | "region" | "slug">,
+	keybinds: NonNullable<AddonCharacter["keybinds"]>,
+	now: number,
+) {
+	const existing = await ctx.db
+		.query("characterKeybinds")
+		.withIndex("by_slug", (q) => q.eq("flavor", key.flavor).eq("region", key.region).eq("slug", key.slug))
+		.unique();
+	if (existing && existing.userId === userId) {
+		if (existing.capturedAt >= keybinds.capturedAt) return;
+		// Login/logout reads on Forever can return bound keys with empty action
+		// slots; keep the last good read (including for older addons).
+		if (keepExistingKeybinds(existing.list, keybinds.list)) return;
+	}
+	const row = { userId, ...key, ...keybinds, receivedAt: now };
+	if (existing) await ctx.db.replace(existing._id, row);
+	else await ctx.db.insert("characterKeybinds", row);
+}
+
 function matchOwned(owned: Doc<"ownedCharacters">[], c: AddonCharacter) {
 	const id = blizzardIdFromGuid(c.guid);
 	const byId = id !== undefined ? owned.find((o) => o.blizzardId === id) : undefined;
@@ -484,7 +532,10 @@ export async function snapshotOf(ctx: QueryCtx, character: Pick<Doc<"characters"
  * The character as shown: Blizzard's profile with the addon's newer parts
  * (level, gear, professions, recipes, talents) on top. Rules: convex/profile.ts.
  */
-export async function pickProfile(ctx: QueryCtx, character: Doc<"characters">) {
+export async function pickProfile(
+	ctx: QueryCtx,
+	character: Pick<Doc<"characters">, "flavor" | "region" | "slug"> & Parameters<typeof mergeProfile>[0],
+) {
 	return mergeProfile(character, await snapshotOf(ctx, character));
 }
 
@@ -627,6 +678,18 @@ export const signOut = mutation({
 	},
 });
 
+/** A newer UI backup from another computer, as a one-time line in game (shared/backups.ts). */
+async function backupNotices(ctx: QueryCtx, token: Doc<"helperTokens">) {
+	const now = Date.now();
+	const rows = await ctx.db
+		.query("uiBackups")
+		.withIndex("by_user", (q) => q.eq("userId", token.userId).gt("createdAt", now - NOTICE_WINDOW_MS))
+		.order("desc")
+		.take(30);
+	const newer = backupNotice(rows, token._id, token.backupSeenAt, now);
+	return newer ? [{ id: `backup:${newer._id}`, text: backupNoticeText(newer, now) }] : [];
+}
+
 // ---- Guild data for the addon's tooltips ------------------------------------
 
 type GuildDataBase = {
@@ -681,6 +744,21 @@ export type GuildData = {
 	 * listed is about guildmates. Pairs, like `reagentUse`.
 	 */
 	reagentUseMine: [number, { name: string; users: ProgressUser[] }[]][];
+	/**
+	 * Who can fill each Waylaid Crate and Waylaid Supplies item (addon
+	 * 0.26.0+; older addons ignore it): per profession that makes or
+	 * gathers what it takes, the guildmates who can, best first
+	 * (waylaidUse.ts). Pairs, like `reagentUse`.
+	 */
+	waylaid: WaylaidUse;
+	/** The same for the player's own claimed characters: only `users`. Pairs. */
+	waylaidMine: [number, { name: string; how: "makes" | "gathers"; of: number; users: WaylaidPerson[] }[]][];
+	/**
+	 * What the addon needs to redo the two above for the character being
+	 * played, from its live skill and the recipes it has seen (addon 0.27.0+;
+	 * older addons ignore it): liveMine.ts. Its `waylaid` is pairs too.
+	 */
+	liveMine: LiveMine;
 	/**
 	 * Gear-upgrade suggestions (addon 0.5.0+; older addons ignore it): the
 	 * rules and weights once (shared/upgrades.ts, shared/weights.ts), and each
@@ -768,11 +846,14 @@ export const guildDataBase = internalQuery({
 				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
 				.first();
 			if (member?.inRoster) guildIds.add(member.guildId);
-			if (!member) continue;
-			const profile = await pickProfile(ctx, member);
-			myProfessions.set(`${member.region}:${member.slug}`, {
-				name: member.name,
-				classId: member.classId,
+			// Not on Blizzard's roster yet: shown from the game alone, once the game has synced it.
+			const pending = member ? null : await pendingFromClaim(ctx, c);
+			const shown = member ?? (pending?.snapshot ? pending.character : null);
+			if (!shown) continue;
+			const profile = await pickProfile(ctx, shown);
+			myProfessions.set(`${shown.region}:${shown.slug}`, {
+				name: shown.name,
+				classId: shown.classId,
 				professions: profile.professions.map((p) => ({
 					name: p.name,
 					skill: p.skill,
@@ -783,14 +864,15 @@ export const guildDataBase = internalQuery({
 				.query("inventories")
 				.withIndex("by_slug", (q) => q.eq("flavor", c.flavor).eq("region", c.region).eq("slug", c.slug))
 				.unique();
-			const view = addonView(
-				member,
-				await snapshotOf(ctx, member),
-				inventory?.userId === row.userId ? inventory : undefined,
-			);
+			const ownInventory = inventory?.userId === row.userId ? inventory : undefined;
+			let view: AddonView;
+			if (member) view = addonView(member, await snapshotOf(ctx, member), ownInventory);
+			else if (pending) view = { ...addonView(pending.character, pending.snapshot, ownInventory), pending: true };
+			else continue;
 			// The same first name twice (two regions): the one synced last.
-			const before = characters[member.name];
-			if (!before || (view.synced?.at ?? 0) > (before.synced?.at ?? 0)) characters[member.name] = view;
+			const name = member?.name ?? c.name;
+			const before = characters[name];
+			if (!before || (view.synced?.at ?? 0) > (before.synced?.at ?? 0)) characters[name] = view;
 		}
 		const guilds = [];
 		const rules = upgradeRules();
@@ -871,7 +953,7 @@ export const guildDataBase = internalQuery({
 			myRequests: requests.mine,
 			crafts: requests.crafts,
 			recipes: packAddonRecipes(addonRecipes(taught, recipeCharacters)),
-			notifications: await forGame(ctx, row.userId),
+			notifications: [...(await forGame(ctx, row.userId)), ...(await backupNotices(ctx, row))],
 			tracked: await addonTracked(ctx, row.userId),
 		};
 	},
@@ -919,6 +1001,21 @@ export const guildData = action({
 			const professions = use.professions.filter((p) => p.users.length).map(({ name, users }) => ({ name, users }));
 			if (professions.length) reagentUseMine.push([itemId, professions]);
 		}
+		// Waylaid Crates and Supplies: who makes or gathers what they take.
+		const makers = await ctx.runQuery(internal.recipes.makers, { itemIds: waylaidItems() });
+		const waylaid = waylaidUse([...members.values()], makers);
+		const waylaidMine: GuildData["waylaidMine"] = [];
+		for (const [itemId, use] of waylaidUse(base.myProfessions, makers)) {
+			const professions = use.professions
+				.filter((p) => p.users.length)
+				.map(({ name, how, of, users }) => ({ name, how, of, users }));
+			if (professions.length) waylaidMine.push([itemId, professions]);
+		}
+		// The same for the character being played, worked out in game (Live.lua).
+		const myCatalog = await ctx.runQuery(internal.recipes.ofProfessions, {
+			professions: [...new Set(base.myProfessions.flatMap((m) => m.professions.map((p) => p.name)))],
+		});
+		const live = liveMine(base.myProfessions, myCatalog, learnLevels);
 		const rules = upgradeRules();
 		return {
 			version: 1,
@@ -930,6 +1027,9 @@ export const guildData = action({
 			reagents,
 			reagentUse,
 			reagentUseMine,
+			waylaid,
+			waylaidMine,
+			liveMine: live,
 			upgrades: {
 				version: 1,
 				rules: { ...rules, specs: { ...rules.specs, ...base.customSpecs } },

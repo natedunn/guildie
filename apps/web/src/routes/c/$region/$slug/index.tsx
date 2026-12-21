@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type CharacterData, sourceNote, useCharacter } from "@/components/character-data";
+import { type CharacterData, sourceNote, specBuilds, useCharacter } from "@/components/character-data";
 import { GearPreferenceSection } from "@/components/gear-preference";
 import { PANEL, Panel, panelAction } from "@/components/panel";
 import { PaperDoll } from "@/components/paper-doll";
@@ -48,6 +48,7 @@ function GearPage() {
 						slug={params.slug}
 						classId={c.classId}
 						priority={data.statPriority}
+						off={offSpec(data)}
 						canEdit={data.canEdit}
 					/>
 					<GearPreferenceSection
@@ -64,14 +65,22 @@ function GearPage() {
 	);
 }
 
+/** Dual spec: the off spec's name and stat priority, for the stats panel. */
+function offSpec(data: CharacterData) {
+	const off = specBuilds(data)[1];
+	return off && data.specs.offStatPriority ? { name: off.name, priority: data.specs.offStatPriority } : undefined;
+}
+
 /**
  * Points per tree, in the game's order, each with its share of the points
- * spent. The full trees are on the Talents tab.
+ * spent: the main spec's build (dual spec), with the off spec's below. The
+ * full trees are on the Talents tab.
  */
 function Talents({ data }: { data: CharacterData }) {
 	const params = Route.useParams();
 	const { character: c, talentLayouts } = data;
-	const spent = c.talentTrees ?? [];
+	const [main, off] = specBuilds(data);
+	const spent = main ? main.trees : (c.talentTrees ?? []);
 	const trees = talentLayouts.length
 		? talentLayouts.map((l) => ({
 				name: l.name,
@@ -111,7 +120,26 @@ function Talents({ data }: { data: CharacterData }) {
 			</ul>
 			<p className="num mt-3 border-t border-border pt-2.5 text-xs text-muted-foreground">
 				{total} {total === 1 ? "point" : "points"} spent
+				{main && ` · ${main.name}, main spec`}
 			</p>
+			{off && (
+				<Link
+					to="/c/$region/$slug/talents"
+					params={params}
+					search={{ build: off.group }}
+					className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-muted-foreground hover:text-foreground"
+				>
+					<span className="truncate">Off spec: {off.name}</span>
+					<span className="num flex-none">{pointsByLayout(off.trees, talentLayouts).join(" / ")}</span>
+				</Link>
+			)}
 		</Panel>
 	);
+}
+
+/** Points per tree in the game's order ("0 / 20 / 31"); without layouts, most first. */
+function pointsByLayout(trees: { id: number; points: number }[], layouts: CharacterData["talentLayouts"]) {
+	return layouts.length
+		? layouts.map((l) => trees.find((t) => t.id === l.specId)?.points ?? 0)
+		: trees.map((t) => t.points);
 }

@@ -25,7 +25,9 @@ apps/desktop/README.md.
 | `src/window.ts`                  | Window, title bar overlay, user agent (`GuildieDesktop/<v>`, ` (Mica)`)                             |            |
 | `src/connection.ts`              | Token, connect/pair/sign out, runs `SyncEngine` from `packages/sync`                                |            |
 | `src/addon.ts`                   | Installs/updates the addon from the bundled copy                                                    |            |
+| `src/backups.ts`                 | UI backups: after WoW closes, back up WTF settings (`packages/sync/src/backup.ts`); restore, undo   |            |
 | `src/tray.ts`, `src/settings.ts` | Tray / menu bar menu; `settings.json` with `safeStorage`-encrypted tokens                           |            |
+| `src/mac-swap.ts`                | macOS: the script that replaces Guildie.app, the first good start, rolling back                     | yes        |
 | `src/platform.ts`                | Open at login (macOS LaunchAgent, Linux autostart), the Linux launcher entry, Linux tray detection  |            |
 | `src/smoke.ts`                   | `--smoke-test`                                                                                      |            |
 | `scripts/build.mjs`              | esbuild bundles main + preload into `dist/` (no `node_modules` shipped), copies `assets/`           |            |
@@ -99,14 +101,19 @@ without a signature"); a real update needs two releases.
 does it: `## Unreleased` in CHANGELOG.md becomes `## <version>` (the release
 notes on GitHub and in Settings → App), `apps/desktop/package.json` gets the
 version, and it commits, tags `desktop-v<version>` and pushes.
-`.github/workflows/desktop-release.yml` then checks the tag matches and
-creates the release once (before any upload: parallel uploads would each
-create one), then Windows, macOS and Linux jobs run check and test, build,
-and upload into it: the installer (also as `Guildie-Setup.exe`), `.blockmap`
-and `latest.yml`; `Guildie-mac-universal.dmg`/`.zip` and `latest-mac.yml`;
-`Guildie-linux-x86_64.AppImage` and `latest-linux.yml`. macOS and Linux upload
-only after a smoke test of the packaged app. The unversioned names are what
-the site links (`releases/latest/download/<name>`): never rename them. The addon's `## Version` in `Guildie.toc` is bumped in the
+`.github/workflows/desktop-release.yml` then checks the tag matches, and
+Windows, macOS and Linux jobs run check and test, build, and keep their files
+as workflow artifacts: the installer (also as `Guildie-Setup.exe`),
+`.blockmap` and `latest.yml`; `Guildie-mac-universal.dmg`/`.zip` and
+`latest-mac.yml`; `Guildie-linux-x86_64.AppImage` and `latest-linux.yml`
+(macOS and Linux after a smoke test of the packaged app). One `publish` job
+(tags only, the only one that can write) uploads them to a draft and then
+makes it public and Latest. It needs Windows; a failed macOS or Linux build is
+just left out, and re-running it adds it. It also deploys the MCP Worker.
+A manual run on a branch builds everything and publishes nothing. The
+unversioned names are what the site's download page looks for: never rename
+them.
+The addon's `## Version` in `Guildie.toc` is bumped in the
 PR that changes the addon (players' copies update only when it goes up).
 
 electron-updater reads only the repo's **Latest, non-draft** release. Any

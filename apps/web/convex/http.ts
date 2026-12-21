@@ -42,12 +42,34 @@ const MCP_TOOLS = {
 	guild_requests: internal.mcp.requests,
 	guild_activity: internal.mcp.activity,
 	my_inventory: internal.mcp.inventory,
+	my_quests: internal.mcpPlayer.myQuests,
+	my_requests: internal.mcpPlayer.myRequests,
+	my_notifications: internal.mcpPlayer.notifications,
+	tracked_crafts: internal.mcpPlayer.trackedCrafts,
+	my_crafting: internal.mcpPlayer.myCrafting,
+	my_keybinds: internal.mcpPlayer.myKeybinds,
+	guild_quests: internal.mcpGuild.guildQuests,
+	guild_addons: internal.mcpGuild.guildAddons,
+	recipes: internal.mcpGuild.recipes,
+	item: internal.mcpGuild.item,
 } as const;
 
-/** Tools that change things: only for connections the player let do that (convex/mcp.ts writerOf). */
+/** Read tools that may fetch first (auction prices Guildie hasn't cached yet): actions. */
+const MCP_ACTION_TOOLS = {
+	auction_price: internal.mcpAuctions.priceTool,
+	profession_cost: internal.mcpAuctions.professionCostTool,
+} as const;
+
+/** Tools that change things: only for connections the player let do that (convex/mcp.ts writerOf, actorOf). */
 const MCP_WRITE_TOOLS = {
 	set_stat_priority: internal.mcp.setStatPriorityTool,
 	set_gear_preference: internal.mcp.setGearPreferenceTool,
+	// Acting in the player's guilds: only for connections allowed to (convex/mcp.ts actorOf).
+	create_request: internal.mcpActions.createRequestTool,
+	update_request: internal.mcpActions.updateRequestTool,
+	track_craft: internal.mcpActions.trackCraftTool,
+	untrack_craft: internal.mcpActions.untrackCraftTool,
+	mark_notifications_read: internal.mcpActions.markNotificationsReadTool,
 } as const;
 
 /** The Worker's secret, compared in constant time; false when this deployment has none set. */
@@ -80,12 +102,14 @@ http.route({
 			code?: unknown;
 			state?: unknown;
 			write?: unknown;
+			act?: unknown;
 		} | null;
 		if (typeof body?.code !== "string" || typeof body.state !== "string") return json({ error: "bad request" }, 400);
 		const result = await ctx.runMutation(internal.mcp.exchange, {
 			code: body.code,
 			state: body.state,
 			write: body.write === true,
+			act: body.act === true,
 		});
 		return result ? json(result) : json({ error: "This sign-in expired or was already used. Start again." }, 400);
 	}),
@@ -107,14 +131,22 @@ http.route({
 		const write = Object.hasOwn(MCP_WRITE_TOOLS, name)
 			? MCP_WRITE_TOOLS[name as keyof typeof MCP_WRITE_TOOLS]
 			: undefined;
-		if ((!read && !write) || typeof body?.connectionId !== "string") return json({ error: "Unknown tool." }, 400);
+		const fetching = Object.hasOwn(MCP_ACTION_TOOLS, name)
+			? MCP_ACTION_TOOLS[name as keyof typeof MCP_ACTION_TOOLS]
+			: undefined;
+		if ((!read && !write && !fetching) || typeof body?.connectionId !== "string")
+			return json({ error: "Unknown tool." }, 400);
 		const args = {
 			...(typeof body.args === "object" && body.args !== null ? body.args : {}),
 			connectionId: body.connectionId,
 		};
 		try {
 			// biome-ignore-start lint/suspicious/noExplicitAny: each tool's own validators check the args
-			const text: string = read ? await ctx.runQuery(read as any, args) : await ctx.runMutation(write as any, args);
+			const text: string = read
+				? await ctx.runQuery(read as any, args)
+				: fetching
+					? await ctx.runAction(fetching as any, args)
+					: await ctx.runMutation(write as any, args);
 			// biome-ignore-end lint/suspicious/noExplicitAny: each tool's own validators check the args
 			const connectionId = body.connectionId;
 			await ctx.runMutation(internal.mcp.touch, { connectionId: connectionId as Id<"aiConnections"> });

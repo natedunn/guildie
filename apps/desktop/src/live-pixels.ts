@@ -75,10 +75,18 @@ export class LivePixels {
 	private readonly config: CaptureConfig;
 	private readonly snapshot: (data: unknown) => void;
 	private readonly status: (state: PixelStatus) => void;
-	constructor(config: CaptureConfig, snapshot: (data: unknown) => void, status: (state: PixelStatus) => void) {
+	private readonly live: ((data: Record<string, unknown>) => void) | undefined;
+	/** `live`: the addon's live record (position, health), a few times a second. */
+	constructor(
+		config: CaptureConfig,
+		snapshot: (data: unknown) => void,
+		status: (state: PixelStatus) => void,
+		live?: (data: Record<string, unknown>) => void,
+	) {
 		this.config = config;
 		this.snapshot = snapshot;
 		this.status = status;
+		this.live = live;
 	}
 	static configFile(path: string) {
 		return parsePixelConfig(JSON.parse(readFileSync(path, "utf8")));
@@ -121,6 +129,7 @@ export class LivePixels {
 			this.lastRecord = Date.now();
 			this.setStatus("receiving");
 			if (channel === "snapshot") this.snapshot(data);
+			else this.live?.(data);
 		});
 		child.stdout!.setEncoding("utf8");
 		child.stdout!.on("data", (chunk: string) => {

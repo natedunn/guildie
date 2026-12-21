@@ -4,7 +4,7 @@
 
 ## How I tested it
 
-<!-- What you ran and clicked. Locally (pnpm dev), on the preview site, in game, in the Windows app. -->
+<!-- What you ran and clicked. Locally (pnpm dev), on the preview site, in game, in the desktop app. -->
 
 ## Screenshots
 

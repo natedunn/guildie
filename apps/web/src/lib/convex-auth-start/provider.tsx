@@ -75,11 +75,18 @@ function SessionGuard({ authClient }: { authClient: AuthClient }) {
 export function ConvexAuthStartProvider({
 	client,
 	initialToken,
+	clientAuth,
 	children,
 }: {
 	client: ConvexReactClient;
 	/** The access token read during SSR, so the client hydrates authenticated. */
 	initialToken: string | null;
+	/**
+	 * Router-owned slot where this provider publishes a synchronous reader for
+	 * the live in-memory token, so client-side navigations don't round-trip to
+	 * the server function in `__root.tsx` beforeLoad.
+	 */
+	clientAuth?: { read: (() => string | null) | null };
 	children: ReactNode;
 }) {
 	const router = useRouter();
@@ -124,8 +131,20 @@ export function ConvexAuthStartProvider({
 				},
 			},
 		});
+		if (typeof window !== "undefined" && clientAuth) {
+			clientAuth.read = () => authClient.getAccessToken();
+		}
 		return { authClient, signInApi };
 	});
+
+	useEffect(() => {
+		if (!clientAuth) return;
+		const read = () => authClient.getAccessToken();
+		clientAuth.read = read;
+		return () => {
+			if (clientAuth.read === read) clientAuth.read = null;
+		};
+	}, [authClient, clientAuth]);
 
 	return (
 		<AuthProvider authClient={authClient} signInApi={signInApi}>

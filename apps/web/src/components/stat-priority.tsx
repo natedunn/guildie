@@ -130,6 +130,7 @@ export function StatPrioritySection({
 	slug,
 	classId,
 	priority,
+	off,
 	canEdit,
 	className: cls,
 }: {
@@ -137,6 +138,8 @@ export function StatPrioritySection({
 	slug: string;
 	classId: number;
 	priority: StatPriority | undefined;
+	/** Dual spec: the off spec's name and priority, shown in a line under the main spec's. */
+	off?: { name: string; priority: StatPriority };
 	canEdit: boolean;
 	className?: string;
 }) {
@@ -157,6 +160,11 @@ export function StatPrioritySection({
 			<RankedStats stats={priority.stats} shares={priority.chosen && !priority.tree ? priority.shares : undefined} />
 			{canEdit && more.length > 0 && (
 				<p className="mt-2 text-xs text-muted-foreground">Also counted: {more.map(label).join(", ")}</p>
+			)}
+			{off && (
+				<p className="mt-2 text-xs text-muted-foreground" title={sourceText(off.priority)}>
+					<span className="text-foreground/80">Off spec, {off.name}:</span> {topStats(off.priority)}
+				</p>
 			)}
 			<div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-xs text-muted-foreground">
 				<span
@@ -370,13 +378,17 @@ export function StatPriorityEditor({
 	classId,
 	priority,
 	talentTrees,
+	spec,
 	onDirtyChange,
 }: {
 	region: string;
 	slug: string;
 	classId: number;
 	priority: StatPriority;
+	/** The build's trees ("From talents"): with dual spec, the spec being edited. */
 	talentTrees: Parameters<typeof statPriority>[1];
+	/** Dual spec: whose priority this is (left out: the main spec's). */
+	spec?: "main" | "off";
 	/** Told whether there are changes that aren't saved (the page asks before leaving). */
 	onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -438,7 +450,7 @@ export function StatPriorityEditor({
 		setSaving(true);
 		setError(undefined);
 		try {
-			await set({ region: region as Region, slug, choice });
+			await set({ region: region as Region, slug, choice, ...(spec ? { spec } : {}) });
 			setSaved(true);
 		} catch (err) {
 			setError(err instanceof ConvexError ? String(err.data) : "Couldn't save. Try again.");
@@ -599,8 +611,8 @@ export function StatPriorityEditor({
 	);
 }
 
-/** One choice of where the stats come from: a name and what it means. */
-function OptionCard({
+/** One choice of where the stats come from (or which spec is main): a name and what it means. */
+export function OptionCard({
 	active,
 	onClick,
 	title,

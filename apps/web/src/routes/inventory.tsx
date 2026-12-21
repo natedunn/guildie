@@ -50,6 +50,7 @@ export const Route = createFileRoute("/inventory")({
 		await Promise.all([
 			context.queryClient.ensureQueryData(convexQuery(api.inventory.all, {})),
 			context.queryClient.ensureQueryData(convexQuery(api.tracking.list, {})),
+			context.queryClient.ensureQueryData(convexQuery(api.auctions.homes, {})),
 		]);
 	},
 	head: () => ({ meta: [{ title: "Inventory · Guildie" }] }),
@@ -324,6 +325,7 @@ function Categories({ items, need }: { items: Item[]; need: Map<number, number> 
 												quality: item.quality,
 												icon: item.icon,
 											}}
+											auction={{ count: item.total }}
 											className={cn(
 												"relative block rounded-[5px]",
 												wanted && "ring-2 ring-highlight/80 ring-offset-2 ring-offset-card",
@@ -374,6 +376,7 @@ function ItemList({
 					>
 						<ItemHover
 							item={{ itemId: item.itemId, name, quality: item.quality, icon: item.icon }}
+							auction={{ count: item.total }}
 							className="flex items-center gap-2.5 px-3 py-1.5 text-[0.8125rem] transition-colors hover:bg-[var(--row-hover)]"
 						>
 							<ItemIcon icon={item.icon} quality={item.quality} size={28} />

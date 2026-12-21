@@ -8,6 +8,8 @@
 // addons running) are accepted. Kept free of
 // Convex and value imports so `node --test` can run it (addonPayload.test.ts).
 
+import type { Keybind } from "./shared/keybinds";
+
 export const PAYLOAD_VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 /**
@@ -56,6 +58,8 @@ export const LIMITS = {
 	objectives: 12,
 	/** Addons running (the addon sends at most 200). */
 	addons: 200,
+	/** Bound keys (the addon sends at most 400). */
+	keybinds: 400,
 	name: 120,
 } as const;
 
@@ -134,6 +138,10 @@ export type AddonCharacter = {
 	level?: number;
 	xp?: number;
 	xpMax?: number;
+	/** Copper on hand, only when sent with `moneyAt`: older addons read it at logout, where the game always says 0. */
+	money?: number;
+	/** ms: when `money` was read. */
+	moneyAt?: number;
 	classToken?: string;
 	raceToken?: string;
 	/** ms (the addon sends game server time in seconds). */
@@ -142,6 +150,8 @@ export type AddonCharacter = {
 	levelAt?: number;
 	/** ms: when `talents` were last read successfully (addon 0.19+); a failed read keeps the last ones. */
 	talentsAt?: number;
+	/** The talent group (dual spec) `talents` are from, 1 or 2 (addon 0.30+). */
+	talentGroup?: number;
 	guild?: { name: string; rank?: string; rankIndex?: number };
 	talents: { id: number; rank: number; name?: string }[];
 	equipment?: { capturedAt: number; averageItemLevel?: number; items: AddonItem[] };
@@ -176,6 +186,12 @@ export type AddonCharacter = {
 	 * last carries a list. Kept only if the player shares it (convex/addons.ts).
 	 */
 	addons?: { capturedAt: number; list: AddonEntry[] };
+	/**
+	 * Keybinds (optional within payload 7): every bound key and what action
+	 * bar keys cast; `set` 1 is account-wide, 2 this character's. Private
+	 * unless the player makes them public (convex/keybinds.ts).
+	 */
+	keybinds?: { capturedAt: number; set?: 1 | 2; list: Keybind[] };
 	/** Retained positive completion confirmations; absence is not a deletion. */
 	completedQuestIds?: number[];
 	deliveries?: Delivery[];
@@ -332,6 +348,50 @@ function addons(x: unknown, now: number) {
 	}
 	list.sort((a, b) => (a.title ?? a.name).localeCompare(b.title ?? b.name));
 	return { capturedAt: time(o.capturedAt, "addons.capturedAt", now), list };
+}
+
+/** Keybinds, cleaned rather than refused: a bad entry is dropped, not the character. */
+function keybinds(x: unknown, now: number): AddonCharacter["keybinds"] {
+	const o = obj(x, "keybinds");
+	const seen = new Set<string>();
+	const list: Keybind[] = [];
+	for (const raw of arr(o.list ?? [], "keybinds.list", LIMITS.keybinds)) {
+		if (!isObject(raw)) continue;
+		const key = addonText(raw.key, 40);
+		const command = addonText(raw.command, 80);
+		// A key does one thing: the first one listed wins, like the game.
+		if (!key || !command || seen.has(key)) continue;
+		seen.add(key);
+		const label = addonText(raw.label, 100);
+		const category = addonText(raw.category, 60);
+		const action = isObject(raw.action) ? keybindAction(raw.action) : undefined;
+		list.push({
+			key,
+			command,
+			...(label ? { label } : {}),
+			...(category ? { category } : {}),
+			...(action ? { action } : {}),
+		});
+	}
+	return {
+		capturedAt: time(o.capturedAt, "keybinds.capturedAt", now),
+		...(o.set === 1 || o.set === 2 ? { set: o.set } : {}),
+		list,
+	};
+}
+
+function keybindAction(a: Record<string, unknown>) {
+	const type = addonText(a.type, 24);
+	if (!type) return undefined;
+	const id = typeof a.id === "number" && Number.isInteger(a.id) && a.id > 0 && a.id < 1e9 ? a.id : undefined;
+	const name = addonText(a.name, 100);
+	const icon = typeof a.icon === "string" && /^[a-z0-9_-]{1,80}$/i.test(a.icon) ? a.icon.toLowerCase() : undefined;
+	return {
+		type,
+		...(id !== undefined ? { id } : {}),
+		...(name ? { name } : {}),
+		...(icon ? { icon } : {}),
+	};
 }
 
 const ITEM_LEVEL_LINE = /^Item Level (\d+)$/;
@@ -547,11 +607,15 @@ export function parseCharacter(raw: unknown, now: number): Parsed {
 			level: opt(c.level, (l) => int(l, "level", 1, 100)),
 			xp: opt(c.xp, (n) => int(n, "xp", 0, 1_000_000_000)),
 			xpMax: opt(c.xpMax, (n) => int(n, "xpMax", 0, 1_000_000_000)),
+			...(c.moneyAt != null && c.money != null
+				? { money: int(c.money, "money", 0, 100_000_000_000), moneyAt: time(c.moneyAt, "moneyAt", now) }
+				: {}),
 			classToken: opt(c.classToken, (s) => str(s, "classToken", 24)),
 			raceToken: opt(c.raceToken, (s) => str(s, "raceToken", 32)),
 			capturedAt: time(c.capturedAt, "capturedAt", now),
 			levelAt: opt(c.levelAt, (t) => time(t, "levelAt", now)),
 			talentsAt: opt(c.talentsAt, (t) => time(t, "talentsAt", now)),
+			talentGroup: opt(c.talentGroup, (g) => int(g, "talentGroup", 1, 2)),
 			guild,
 			talents: arr(c.talents ?? [], "talents", LIMITS.talents).map((t, i) => {
 				const o = obj(t, `talents[${i}]`);
@@ -568,6 +632,7 @@ export function parseCharacter(raw: unknown, now: number): Parsed {
 			inventory: opt(c.inventory, (i) => inventory(i, now)),
 			quests: opt(c.quests, (q) => quests(q, now)),
 			addons: opt(c.addons, (a) => addons(a, now)),
+			keybinds: opt(c.keybinds, (k) => keybinds(k, now)),
 			deliveries: opt(c.deliveries, (events) =>
 				arr(events, "deliveries", 200).map((raw) => {
 					const e = obj(raw, "delivery");

@@ -5,6 +5,11 @@ import type { Doc } from "./_generated/dataModel";
 // imports so `node --test` can run it (profile.test.ts). The rules, one per
 // section, all through `decide` (docs/addon.md, "Which data wins"):
 //
+// - Talents, per talent group (dual spec): Blizzard has every group, the
+//   addon the one it read (its `talentGroup`; older addons don't say, so the
+//   group whose talents match best). That group goes through the rule below;
+//   the others are Blizzard's. The active group is the newer source's, so a
+//   swap shows once either source has seen it, and isn't taken for a respec.
 // - Gear (and item level), talents, the profession list with skill, the
 //   quest log: when only one source has the section, that one. When both do,
 //   the newer: the addon's read time against Blizzard's `lastLoginAt` (its
@@ -33,6 +38,7 @@ type Character = Pick<
 	| "equipment"
 	| "professions"
 	| "talentTrees"
+	| "talentGroups"
 	| "quests"
 >;
 type Snapshot = Pick<
@@ -41,6 +47,7 @@ type Snapshot = Pick<
 	| "talentsCapturedAt"
 	| "level"
 	| "talentTrees"
+	| "talentGroup"
 	| "equipment"
 	| "professions"
 	| "recipes"
@@ -146,6 +153,59 @@ export function blizzardPartTimes(
 
 const points = (trees: { points: number }[]) => trees.reduce((sum, t) => sum + t.points, 0);
 
+type Tree = NonNullable<Character["talentTrees"]>[number];
+export type TalentGroup = NonNullable<Character["talentGroups"]>[number];
+
+const rankSet = (trees: Tree[]) => new Set(trees.flatMap((t) => t.talents.map((x) => `${x.id ?? x.name}:${x.rank}`)));
+
+/**
+ * Blizzard's builds as groups; rows synced before dual spec support have
+ * only the active build, taken as group 1.
+ */
+export function blizzardGroups(c: Pick<Character, "talentGroups" | "talentTrees">): TalentGroup[] | undefined {
+	if (c.talentGroups) return c.talentGroups;
+	return c.talentTrees && [{ group: 1, active: true, trees: c.talentTrees }];
+}
+
+/**
+ * The group an older addon's talents (no `talentGroup`) were read from: the
+ * Blizzard build sharing the most talents and ranks; ties, the active one.
+ */
+export function inferGroup(trees: Tree[], groups: TalentGroup[] | undefined): number {
+	if (!groups?.length) return 1;
+	const read = rankSet(trees);
+	let best = groups.find((g) => g.active) ?? groups[0];
+	let most = -1;
+	for (const g of [...groups].sort((a, b) => Number(b.active) - Number(a.active))) {
+		let shared = 0;
+		for (const key of rankSet(g.trees)) if (read.has(key)) shared++;
+		if (shared > most) {
+			best = g;
+			most = shared;
+		}
+	}
+	return best.group;
+}
+
+/**
+ * Whether Blizzard's builds changed since the last sync (talentsChangedAt).
+ * Swapping between them isn't a change; before groups were stored, the old
+ * active build matching any new one isn't either.
+ */
+export function buildsChanged(before: Pick<Character, "talentGroups" | "talentTrees">, groups: TalentGroup[]) {
+	const key = (trees: Tree[]) => JSON.stringify(trees);
+	if (!before.talentGroups) {
+		if (!before.talentTrees) return groups.length > 0;
+		const old = key(before.talentTrees);
+		return !groups.some((g) => key(g.trees) === old);
+	}
+	if (before.talentGroups.length !== groups.length) return true;
+	return groups.some((g) => {
+		const was = before.talentGroups?.find((b) => b.group === g.group);
+		return !was || key(was.trees) !== key(g.trees);
+	});
+}
+
 export function mergeProfile(c: Character, snap: Snapshot | null | undefined) {
 	const blizzardAt = c.lastLoginAt;
 	const blizzard: Source = { kind: "blizzard", at: c.lastLoginAt };
@@ -213,15 +273,45 @@ export function mergeProfile(c: Character, snap: Snapshot | null | undefined) {
 	// and their time (addon 0.19+; older addons: the snapshot's).
 	const talentsReadAt = snap ? (snap.talentsCapturedAt ?? snap.capturedAt) : undefined;
 	const talentsAt = partAt("talentTrees");
-	const talentDecision = decide(
-		talentsReadAt !== undefined && snap ? { at: talentsReadAt, count: points(snap.talentTrees) } : undefined,
-		c.talentTrees && { at: talentsAt ?? 0, count: points(c.talentTrees) },
+	const fromBlizzardGroups = blizzardGroups(c);
+	const addonGroup =
+		snap && talentsReadAt !== undefined
+			? (snap.talentGroup ?? inferGroup(snap.talentTrees, fromBlizzardGroups))
+			: undefined;
+	// The group the addon read goes through the rule; the others are Blizzard's.
+	const sameGroup = fromBlizzardGroups?.find((g) => g.group === addonGroup);
+	const groupDecision = decide(
+		addonGroup !== undefined && snap && talentsReadAt !== undefined
+			? { at: talentsReadAt, count: points(snap.talentTrees) }
+			: undefined,
+		sameGroup && { at: talentsAt ?? 0, count: points(sameGroup.trees) },
 		talentsAt,
 	);
-	let talentTrees = c.talentTrees;
+	const addonNewer = talentsReadAt !== undefined && talentsReadAt > (talentsAt ?? 0);
+	const blizzardActive = fromBlizzardGroups?.find((g) => g.active)?.group;
+	const activeGroup =
+		addonGroup !== undefined && (addonNewer || blizzardActive === undefined) ? addonGroup : blizzardActive;
+	const talentGroups: TalentGroup[] = (fromBlizzardGroups ?? []).map((g) => ({
+		group: g.group,
+		active: g.group === activeGroup,
+		trees: g.group === addonGroup && groupDecision.shown === "addon" && snap ? snap.talentTrees : g.trees,
+	}));
+	if (addonGroup !== undefined && snap && !sameGroup) {
+		talentGroups.push({ group: addonGroup, active: addonGroup === activeGroup, trees: snap.talentTrees });
+		talentGroups.sort((a, b) => a.group - b.group);
+	}
+	const activeFromAddon = activeGroup === addonGroup && addonGroup !== undefined;
+	// What the active build shows, and why (the debug panel's "talents").
+	const talentDecision = activeFromAddon
+		? groupDecision
+		: decide(
+				undefined,
+				fromBlizzardGroups && { at: talentsAt ?? 0, count: points(activeTrees(talentGroups)) },
+				talentsAt,
+			);
+	const talentTrees = talentGroups.length ? activeTrees(talentGroups) : undefined;
 	let talentSource: Source = fromBlizzardAt(talentsAt);
-	if (talentDecision.shown === "addon" && snap && talentsReadAt !== undefined) {
-		talentTrees = snap.talentTrees;
+	if (activeFromAddon && groupDecision.shown === "addon" && talentsReadAt !== undefined) {
 		talentSource = addon(talentsReadAt);
 	}
 
@@ -253,6 +343,8 @@ export function mergeProfile(c: Character, snap: Snapshot | null | undefined) {
 		equipment,
 		professions,
 		talentTrees,
+		/** Every build (dual spec), group order; one entry without dual spec. */
+		talentGroups,
 		quests,
 		completedQuestIds: snap?.completedQuestIds,
 		sources: {
@@ -271,6 +363,11 @@ export function mergeProfile(c: Character, snap: Snapshot | null | undefined) {
 		},
 		synced,
 	};
+}
+
+/** The active group's trees (what `talentTrees` holds). */
+export function activeTrees(groups: Pick<TalentGroup, "active" | "trees">[]) {
+	return (groups.find((g) => g.active) ?? groups[0])?.trees ?? [];
 }
 
 export type Finding = { slug: string; section: string; problem: string; decision?: Decision };

@@ -1,4 +1,5 @@
 export * from "./api.ts";
+export * from "./backup.ts";
 export * from "./config.ts";
 export * from "./luaData.ts";
 export * from "./reloadReminder.ts";
