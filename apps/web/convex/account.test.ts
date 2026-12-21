@@ -104,6 +104,7 @@ function sampleInput(overrides: Partial<AccountExportInput> = {}): AccountExport
 				receivedAt: T1 - 5_000,
 				level: 60,
 				money: 123456,
+				moneyAt: T1 - 20_000,
 				talentTrees: [{ id: 261, name: "Elemental", points: 31, talents: [] }],
 				completedQuestIds: [10, 20, 30, 40],
 			},

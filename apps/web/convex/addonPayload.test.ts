@@ -89,15 +89,23 @@ test("when the level was reached (levelAt), optional", () => {
 	assert.equal(parseCharacter({ ...v1, levelAt: NOW / 1000 + 3600 }, NOW).ok, false);
 });
 
-test("gold on hand (addon 0.26.0), optional, whole copper", () => {
-	const r = parseCharacter({ ...v1, money: 123456 }, NOW);
+test("gold on hand, optional, whole copper, with when it was read", () => {
+	const r = parseCharacter({ ...v1, money: 123456, moneyAt: T - 60 }, NOW);
 	assert.ok(r.ok);
 	assert.equal(r.character.money, 123456);
+	assert.equal(r.character.moneyAt, (T - 60) * 1000);
+	// A real 0 counts; an older addon's (no read time, always logout's 0) doesn't.
+	const broke = parseCharacter({ ...v1, money: 0, moneyAt: T }, NOW);
+	assert.ok(broke.ok);
+	assert.equal(broke.character.money, 0);
+	const old = parseCharacter({ ...v1, money: 0 }, NOW);
+	assert.ok(old.ok);
+	assert.equal(old.character.money, undefined);
 	const none = parseCharacter(v1, NOW);
 	assert.ok(none.ok);
 	assert.equal(none.character.money, undefined);
-	assert.equal(parseCharacter({ ...v1, money: -1 }, NOW).ok, false);
-	assert.equal(parseCharacter({ ...v1, money: 1.5 }, NOW).ok, false);
+	assert.equal(parseCharacter({ ...v1, money: -1, moneyAt: T }, NOW).ok, false);
+	assert.equal(parseCharacter({ ...v1, money: 1.5, moneyAt: T }, NOW).ok, false);
 });
 
 test("version 2: gear, professions, recipes", () => {
