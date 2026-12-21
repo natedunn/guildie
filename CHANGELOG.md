@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Improvements
+
+- **Guildie, App:** If you're not on your guild's map, the Map page says why: no app, live sync is off, or the app can't find the Guildie square in game.
+
 ### Fixes
 
 - **Guildie, Addon:** Armor pieces that share a Unique-Equipped limit (like the Spiritcaller set) are no longer suggested as if you could wear two; the piece you'd have to give up counts too.

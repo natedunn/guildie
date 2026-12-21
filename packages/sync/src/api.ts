@@ -122,9 +122,17 @@ export class Api {
 	 * (`link`: a path on the site). null when the token is unknown or revoked;
 	 * an empty list from a site without notifications. `optIn`: the opt-in
 	 * kinds to include ("itemsMailed"); a site that doesn't know one ignores it.
+	 * `live`: the live sync state ("receiving", "off", ...), which the site
+	 * keeps per device to say why someone isn't on the guild map.
 	 */
-	async notifications(optIn: string[] = []): Promise<{ id: string; text: string; link: string }[] | null> {
-		const res = await this.fetch("/api/helper/notifications", { method: "POST", body: JSON.stringify({ optIn }) });
+	async notifications(
+		optIn: string[] = [],
+		live?: string,
+	): Promise<{ id: string; text: string; link: string }[] | null> {
+		const res = await this.fetch("/api/helper/notifications", {
+			method: "POST",
+			body: JSON.stringify({ optIn, live }),
+		});
 		if (res.status === 401) return null;
 		if (res.status === 404) return [];
 		if (!res.ok) throw new Error(`Guildie answered ${res.status}`);
