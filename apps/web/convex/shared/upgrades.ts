@@ -110,8 +110,8 @@ export type UpgradeMember = {
 	 */
 	worn?: number[];
 	/**
-	 * Unique-Equipped category (ItemInfo.limit) -> the ring or trinket slot
-	 * with the one they wear: another of it can only replace that one.
+	 * Unique-Equipped category (ItemInfo.limit) -> the slot with the one they
+	 * wear: another of it means giving that one up.
 	 */
 	limits?: Record<string, number>;
 	/**
@@ -724,7 +724,11 @@ export function usableAt(
 	return at <= m.level + rules.levelsAhead ? Math.max(at, 1) : undefined;
 }
 
-/** What the item would replace: its score and which slots. */
+/**
+ * What the item would replace: its score and which slots. With one of its
+ * Unique-Equipped category worn (`limits`), that one has to go: in a slot the
+ * item can take, it's what the item replaces; elsewhere, it goes too.
+ */
 export function baseline(
 	item: ItemInfo,
 	slots: Record<number, number>,
@@ -732,10 +736,17 @@ export function baseline(
 	offHand: boolean,
 	limits?: Record<string, number>,
 ) {
-	const at = (s: number) => slots[s] ?? 0;
 	const shared = item.limit !== undefined ? limits?.[item.limit] : undefined;
-	if (shared !== undefined && SLOTS_BY_INV_TYPE[item.invType].includes(shared))
-		return { base: at(shared), against: [shared] };
+	if (shared === undefined) return ownBaseline(item, slots, th, offHand);
+	if (SLOTS_BY_INV_TYPE[item.invType].includes(shared) && item.invType !== "2HWEAPON")
+		return { base: slots[shared] ?? 0, against: [shared] };
+	const own = ownBaseline(item, slots, th, offHand);
+	if (own.against.includes(shared)) return own;
+	return { base: own.base + (slots[shared] ?? 0), against: [...own.against, shared] };
+}
+
+function ownBaseline(item: ItemInfo, slots: Record<number, number>, th: boolean | undefined, offHand: boolean) {
+	const at = (s: number) => slots[s] ?? 0;
 	switch (item.invType) {
 		case "FINGER":
 			return at(11) <= at(12) ? { base: at(11), against: [11] } : { base: at(12), against: [12] };
@@ -995,12 +1006,12 @@ export function wornKeys(items: WornItem[], stats: string[] | undefined) {
 	return keys;
 }
 
-/** Where their Unique-Equipped category rings and trinkets are (UpgradeMember.limits). */
+/** Where the items of a Unique-Equipped category they wear are (UpgradeMember.limits). */
 export function wornLimits(items: WornItem[]) {
 	const limits: Record<string, number> = {};
 	for (const { slot, info } of items) {
 		const n = SLOT_NUMBERS[slot];
-		if (info?.limit && n >= 11 && n <= 14) limits[info.limit] = n;
+		if (info?.limit && n) limits[info.limit] = n;
 	}
 	return limits;
 }

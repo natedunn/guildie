@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Fixes
+
+- **Guildie, Addon:** Armor pieces that share a Unique-Equipped limit (like the Spiritcaller set) are no longer suggested as if you could wear two; the piece you'd have to give up counts too.
+
 ## 0.4.7
 
 ### Fixes
