@@ -31,8 +31,12 @@ import { Route as DesktopSessionRouteImport } from './routes/desktop/session'
 import { Route as HelperConnectRouteImport } from './routes/helper/connect'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAddonRouteImport } from './routes/settings/addon'
+import { Route as SettingsAiRouteImport } from './routes/settings/ai'
 import { Route as SettingsAppRouteImport } from './routes/settings/app'
+import { Route as SettingsDataRouteImport } from './routes/settings/data'
+import { Route as SettingsExperimentalRouteImport } from './routes/settings/experimental'
 import { Route as SettingsGuildsRouteImport } from './routes/settings/guilds'
+import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy'
 import { Route as ApiHelperGuildDataRouteImport } from './routes/api/helper/guild-data'
 import { Route as ApiHelperLocationRouteImport } from './routes/api/helper/location'
 import { Route as ApiHelperMeRouteImport } from './routes/api/helper/me'
@@ -174,14 +178,34 @@ const SettingsAddonRoute = SettingsAddonRouteImport.update({
   path: '/addon',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAiRoute = SettingsAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsAppRoute = SettingsAppRouteImport.update({
   id: '/app',
   path: '/app',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsDataRoute = SettingsDataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsExperimentalRoute = SettingsExperimentalRouteImport.update({
+  id: '/experimental',
+  path: '/experimental',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsGuildsRoute = SettingsGuildsRouteImport.update({
   id: '/guilds',
   path: '/guilds',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsPrivacyRoute = SettingsPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => SettingsRoute,
 } as any)
 const ApiHelperGuildDataRoute = ApiHelperGuildDataRouteImport.update({
@@ -358,8 +382,12 @@ export interface FileRoutesByFullPath {
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
@@ -412,8 +440,12 @@ export interface FileRoutesByTo {
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin': typeof AdminIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
@@ -467,8 +499,12 @@ export interface FileRoutesById {
   '/desktop/session': typeof DesktopSessionRoute
   '/helper/connect': typeof HelperConnectRoute
   '/settings/addon': typeof SettingsAddonRoute
+  '/settings/ai': typeof SettingsAiRoute
   '/settings/app': typeof SettingsAppRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/experimental': typeof SettingsExperimentalRoute
   '/settings/guilds': typeof SettingsGuildsRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
   '/admin/': typeof AdminIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/helper/guild-data': typeof ApiHelperGuildDataRoute
@@ -525,8 +561,12 @@ export interface FileRouteTypes {
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
@@ -579,8 +619,12 @@ export interface FileRouteTypes {
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin'
     | '/settings'
     | '/api/helper/guild-data'
@@ -633,8 +677,12 @@ export interface FileRouteTypes {
     | '/desktop/session'
     | '/helper/connect'
     | '/settings/addon'
+    | '/settings/ai'
     | '/settings/app'
+    | '/settings/data'
+    | '/settings/experimental'
     | '/settings/guilds'
+    | '/settings/privacy'
     | '/admin/'
     | '/settings/'
     | '/api/helper/guild-data'
@@ -859,6 +907,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAddonRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/ai': {
+      id: '/settings/ai'
+      path: '/ai'
+      fullPath: '/settings/ai'
+      preLoaderRoute: typeof SettingsAiRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/app': {
       id: '/settings/app'
       path: '/app'
@@ -866,11 +921,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAppRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/data': {
+      id: '/settings/data'
+      path: '/data'
+      fullPath: '/settings/data'
+      preLoaderRoute: typeof SettingsDataRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/experimental': {
+      id: '/settings/experimental'
+      path: '/experimental'
+      fullPath: '/settings/experimental'
+      preLoaderRoute: typeof SettingsExperimentalRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/guilds': {
       id: '/settings/guilds'
       path: '/guilds'
       fullPath: '/settings/guilds'
       preLoaderRoute: typeof SettingsGuildsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/privacy': {
+      id: '/settings/privacy'
+      path: '/privacy'
+      fullPath: '/settings/privacy'
+      preLoaderRoute: typeof SettingsPrivacyRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/api/helper/guild-data': {
@@ -1098,16 +1174,24 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface SettingsRouteChildren {
   SettingsAddonRoute: typeof SettingsAddonRoute
+  SettingsAiRoute: typeof SettingsAiRoute
   SettingsAppRoute: typeof SettingsAppRoute
+  SettingsDataRoute: typeof SettingsDataRoute
+  SettingsExperimentalRoute: typeof SettingsExperimentalRoute
   SettingsGuildsRoute: typeof SettingsGuildsRoute
+  SettingsPrivacyRoute: typeof SettingsPrivacyRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   SettingsAppChangelogRoute: typeof SettingsAppChangelogRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAddonRoute: SettingsAddonRoute,
+  SettingsAiRoute: SettingsAiRoute,
   SettingsAppRoute: SettingsAppRoute,
+  SettingsDataRoute: SettingsDataRoute,
+  SettingsExperimentalRoute: SettingsExperimentalRoute,
   SettingsGuildsRoute: SettingsGuildsRoute,
+  SettingsPrivacyRoute: SettingsPrivacyRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   SettingsAppChangelogRoute: SettingsAppChangelogRoute,
 }

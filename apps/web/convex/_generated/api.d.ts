@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as addonCatalog from "../addonCatalog.js";
 import type * as addonPayload from "../addonPayload.js";
 import type * as addonView from "../addonView.js";
@@ -57,6 +58,7 @@ import type * as recipes from "../recipes.js";
 import type * as requests from "../requests.js";
 import type * as sample from "../sample.js";
 import type * as search from "../search.js";
+import type * as shared_account from "../shared/account.js";
 import type * as shared_addons from "../shared/addons.js";
 import type * as shared_auctions from "../shared/auctions.js";
 import type * as shared_backups from "../shared/backups.js";
@@ -106,6 +108,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   addonCatalog: typeof addonCatalog;
   addonPayload: typeof addonPayload;
   addonView: typeof addonView;
@@ -155,6 +158,7 @@ declare const fullApi: ApiFromModules<{
   requests: typeof requests;
   sample: typeof sample;
   search: typeof search;
+  "shared/account": typeof shared_account;
   "shared/addons": typeof shared_addons;
   "shared/auctions": typeof shared_auctions;
   "shared/backups": typeof shared_backups;

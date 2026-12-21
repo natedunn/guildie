@@ -17,6 +17,12 @@ export type AddonView = {
 		trees: { name: string; points: number }[];
 		/** "id:rank,..." sorted by id, the way the addon builds it, to spot a respec; absent when an id is unknown. */
 		ranks?: string;
+		/**
+		 * Every build (dual spec), when there's more than one: the addon
+		 * compares the game's with the same group's, so a swap isn't a respec
+		 * (addon 0.30+; older ones read the active build above).
+		 */
+		builds?: { group: number; total: number; ranks?: string }[];
 	};
 	/** Inventory slot (1-19, as in game) -> item id. */
 	gear: Record<number, number>;
@@ -47,6 +53,21 @@ type Snapshot =
 	| null
 	| undefined;
 
+type Trees = NonNullable<Profile["talentTrees"]>;
+
+const total = (trees: Trees) => trees.reduce((sum, t) => sum + t.points, 0);
+
+/** "id:rank,..." sorted by id; undefined when an id is unknown. */
+function ranksOf(trees: Trees) {
+	const talents = trees.flatMap((t) => t.talents);
+	if (!talents.every((t) => t.id !== undefined)) return undefined;
+	return talents
+		.map((t) => ({ id: t.id as number, rank: t.rank }))
+		.sort((a, b) => a.id - b.id)
+		.map((t) => `${t.id}:${t.rank}`)
+		.join(",");
+}
+
 const SLOT_IDS = new Map(Object.entries(SLOTS).map(([id, slot]) => [slot, Number(id)]));
 
 export function addonView(
@@ -55,7 +76,6 @@ export function addonView(
 	inventory?: Pick<Doc<"inventories">, "bags" | "bank"> | null,
 ): AddonView {
 	const profile = mergeProfile(character, snapshot);
-	const talents = (profile.talentTrees ?? []).flatMap((t) => t.talents);
 	const gear: AddonView["gear"] = {};
 	for (const item of profile.equipment ?? []) {
 		const slot = SLOT_IDS.get(item.slot);
@@ -76,15 +96,18 @@ export function addonView(
 		id: character.blizzardId,
 		level: profile.level,
 		talents: {
-			total: (profile.talentTrees ?? []).reduce((sum, t) => sum + t.points, 0),
+			total: total(profile.talentTrees ?? []),
 			trees: (profile.talentTrees ?? []).map((t) => ({ name: t.name, points: t.points })),
-			ranks: talents.every((t) => t.id !== undefined)
-				? talents
-						.map((t) => ({ id: t.id as number, rank: t.rank }))
-						.sort((a, b) => a.id - b.id)
-						.map((t) => `${t.id}:${t.rank}`)
-						.join(",")
-				: undefined,
+			ranks: ranksOf(profile.talentTrees ?? []),
+			...(profile.talentGroups.length > 1
+				? {
+						builds: profile.talentGroups.map((g) => ({
+							group: g.group,
+							total: total(g.trees),
+							ranks: ranksOf(g.trees),
+						})),
+					}
+				: {}),
 		},
 		gear,
 		professions,

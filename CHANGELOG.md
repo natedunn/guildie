@@ -17,7 +17,42 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ### Fixes
 
+- **Guildie, Addon:** AI apps no longer say your characters have 0 gold. The addon was saving your gold after the game had already cleared it at logout; it now keeps the real amount. Update the addon and log in once on each character to see it.
 - **Addon:** The Settings tab in the Guildie window scrolls all the way to its last options; on smaller screens the bottom ones used to be cut off.
+
+## 0.4.6
+
+### Improvements
+
+- **Guildie, Addon:** Gear that only helps a guildmate's other dual-spec build now says "off-spec upgrade" on item tooltips and the item panel, instead of looking like any other possible upgrade.
+
+## 0.4.5
+
+### New
+
+- **Guildie:** The roster has views instead of tabs: Overview, Specs, Gear and Crafting, or pick your own columns and save them as a view. Each member's spec shows with its icon, and their off spec next to it. Click a member to see their specs, gear and professions in a panel beside the table.
+- **Guildie:** Dual spec: the Talents tab switches between a character's two builds, Preferences lets you pick the main spec and set stats for each, and the roster and gear panels show the off spec too. Upgrades that only help the off spec say "off spec".
+
+### Fixes
+
+- **Guildie, Addon:** Gear suggestions, stat priority and the roster go by a dual-spec character's main spec (their primary talents) and suggest the other spec's upgrades as possible ones, instead of changing with whichever spec they were last in.
+- **Guildie, Addon:** Guildie now keeps both of your dual-spec talent builds, and swapping between them in game no longer shows up as "Talents changed (respec)".
+- **Guildie:** Auction house search now shows items matching every word you typed, with the exact name first, instead of anything matching any one word.
+
+## 0.4.4
+
+### New
+
+- **Guildie:** Export your account and character data as JSON, or permanently delete your Guildie account (without affecting guild rosters or guild history), under Settings → Data & account.
+
+### Improvements
+
+- **Guildie:** Reorganized Settings with a grouped sidebar (and compact tabs on phones) across focused pages — Characters, Privacy, Guilds, Data & account, Addon, Windows app, AI apps, and Experimental — with tighter copy and unified setting cards.
+- **Guildie:** Moved the manual guild sync button out of the sidebar into Settings → Guilds as a per-guild "Refresh data" button, freeing up sidebar space.
+
+### Fixes
+
+- **App, Addon:** Bumped the bundled addon version to 0.29.0 so anyone who missed the 0.4 addon update gets the latest addon installed automatically.
 
 ## 0.4.3
 

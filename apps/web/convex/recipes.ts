@@ -10,7 +10,9 @@ import { recipeSkill } from "./shared/recipeSkills";
 // batches. Characters' known recipes come with their profiles (sync.ts).
 // The items that teach them (patterns, plans...): recipeItems.ts.
 
-const REFRESH_MS = 7 * 24 * 3600_000;
+// Under the cron's 7 days: rows saved minutes into last week's run must count as
+// old by this week's, or they'd refresh only every other week.
+const REFRESH_MS = 6 * 24 * 3600_000;
 const BATCH = 25;
 const BATCH_STAGGER_MS = 3_000;
 

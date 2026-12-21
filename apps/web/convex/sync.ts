@@ -8,9 +8,9 @@ import { blizzardWhen, noteClears, noteJoined, noteLevel, noteQuests } from "./f
 import { setOwner } from "./guilds";
 import { type ItemPreview, tooltipLines } from "./items";
 import { notifyRoster } from "./notifications";
-import { addBlizzardRecipes, blizzardPartTimes } from "./profile";
+import { activeTrees, addBlizzardRecipes, blizzardPartTimes, buildsChanged } from "./profile";
 import { isSampleGuild } from "./sample";
-import { vEquippedItem, vTalentTree } from "./schema";
+import { vEquippedItem, vTalentGroup, type vTalentTree } from "./schema";
 import { rosterPatch } from "./shared/characters";
 import { dungeonOfKillStatistic } from "./shared/dungeons";
 import { keepBuild } from "./shared/fishing";
@@ -258,12 +258,9 @@ type Specializations = {
 	}[];
 };
 
-/** The active talent group's trees with points, most points first. */
-function mapTalentTrees(data: Specializations | undefined) {
-	if (!data) return undefined;
-	const groups = data.specialization_groups ?? [];
-	const active = groups.find((g) => g.is_active) ?? groups[0];
-	return (active?.specializations ?? [])
+/** A group's trees with points, most points first. */
+function mapTrees(specializations: NonNullable<Specializations["specialization_groups"]>[number]["specializations"]) {
+	return (specializations ?? [])
 		.filter((s) => s.specialization && (s.spent_points ?? 0) > 0)
 		.map((s) => ({
 			id: s.specialization!.id,
@@ -274,6 +271,21 @@ function mapTalentTrees(data: Specializations | undefined) {
 				.map((t) => ({ id: t.talent!.id, name: t.talent!.name!, rank: t.talent_rank ?? 1 })),
 		}))
 		.sort((a, b) => b.points - a.points);
+}
+
+/**
+ * Every talent group (dual spec). Blizzard doesn't number them; they come in
+ * the game's order (group 1 first), so the position is the group. Without
+ * an `is_active` flag the first is taken as active.
+ */
+export function mapTalentGroups(data: Specializations | undefined) {
+	if (!data) return undefined;
+	const groups = data.specialization_groups ?? [];
+	const active = Math.max(
+		0,
+		groups.findIndex((g) => g.is_active),
+	);
+	return groups.map((g, i) => ({ group: i + 1, active: i === active, trees: mapTrees(g.specializations) }));
 }
 
 /**
@@ -362,7 +374,7 @@ export const syncCharacter = internalAction({
 			professions: professions.ok
 				? mapProfessions(professions.data, await ctx.runQuery(internal.recipeItems.ownRecipes, {}))
 				: undefined,
-			talentTrees: specializations.ok ? mapTalentTrees(specializations.data) : undefined,
+			talentGroups: specializations.ok ? mapTalentGroups(specializations.data) : undefined,
 			avatarUrl: media.ok ? media.data.assets?.find((a) => a.key === "avatar")?.value : undefined,
 			renderUrl: media.ok ? media.data.assets?.find((a) => a.key === "main-raw")?.value : undefined,
 			questIds: inProgress?.map((q) => q.id),
@@ -416,7 +428,7 @@ export const applyProfile = internalMutation({
 				}),
 			),
 		),
-		talentTrees: v.optional(v.array(vTalentTree)),
+		talentGroups: v.optional(v.array(vTalentGroup)),
 		avatarUrl: v.optional(v.string()),
 		renderUrl: v.optional(v.string()),
 		questIds: v.optional(v.array(v.number())),
@@ -434,10 +446,12 @@ export const applyProfile = internalMutation({
 			data.equipment = undefined;
 			data.averageItemLevel = undefined;
 		}
-		// Remember when Blizzard's talents last changed, to compare with addon uploads.
-		if (data.talentTrees && JSON.stringify(data.talentTrees) !== JSON.stringify(character.talentTrees)) {
-			patch.talentsChangedAt = now;
-		}
+		// The active group's trees stay in talentTrees for what reads one build.
+		const talentTrees = data.talentGroups && activeTrees(data.talentGroups);
+		// Remember when Blizzard's builds last changed, to compare with addon
+		// uploads. Swapping between the two isn't a change.
+		if (data.talentGroups && buildsChanged(character, data.talentGroups)) patch.talentsChangedAt = now;
+		if (talentTrees) patch.talentTrees = talentTrees;
 		// Only overwrite what this sync actually got.
 		for (const [key, value] of Object.entries(data)) {
 			if (value !== undefined) (patch as Record<string, unknown>)[key] = value;
@@ -450,7 +464,7 @@ export const applyProfile = internalMutation({
 			patch.blizzardAt = blizzardPartTimes(character.blizzardAt, data.lastLoginAt, {
 				equipment: data.equipment !== undefined,
 				professions: data.professions !== undefined,
-				talentTrees: data.talentTrees !== undefined,
+				talentTrees: data.talentGroups !== undefined,
 				quests: questIds !== undefined,
 			});
 		}
@@ -488,7 +502,11 @@ export const applyProfile = internalMutation({
 			const character = await ctx.db.get(characterId);
 			if (character) await noteLevel(ctx, character, level, blizzardWhen(data.lastLoginAt));
 		}
-		if (data.talentTrees) await learnTreeInfo(ctx, data.talentTrees);
+		if (data.talentGroups)
+			await learnTreeInfo(
+				ctx,
+				data.talentGroups.flatMap((g) => g.trees),
+			);
 	},
 });
 

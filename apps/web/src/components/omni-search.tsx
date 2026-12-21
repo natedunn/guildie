@@ -638,11 +638,11 @@ function useLocalResults(typed: string) {
 			add({
 				id: id("stats"),
 				group: "pages",
-				title: "Roster: stats",
+				title: "Roster: specs",
 				subtitle: sub,
 				visual: { kind: "icon", name: "chart" },
-				nav: route("/g/$region/$slug", p, { view: "stats" }),
-				keywords: ["stat priority", "talents", "specs"],
+				nav: route("/g/$region/$slug", p, { view: "specs" }),
+				keywords: ["stat priority", "talents", "dual spec", "raid", "dungeons", "item level"],
 			});
 			add({
 				id: id("gearview"),
@@ -656,11 +656,11 @@ function useLocalResults(typed: string) {
 			add({
 				id: id("profs"),
 				group: "pages",
-				title: "Roster: professions",
+				title: "Roster: crafting",
 				subtitle: sub,
 				visual: { kind: "icon", name: "anvil" },
-				nav: route("/g/$region/$slug", p, { view: "professions" }),
-				keywords: ["skills", "crafters"],
+				nav: route("/g/$region/$slug", p, { view: "crafting" }),
+				keywords: ["professions", "skills", "crafters"],
 			});
 			if (member) {
 				add(
@@ -933,43 +933,26 @@ function useLocalResults(typed: string) {
 					suggest,
 				);
 			s(
-				"account",
-				"Account",
-				"/settings",
-				"settings",
-				["settings", "preferences", "profile"],
-				undefined,
-				undefined,
-				true,
-			);
-			s(
 				"characters",
-				"Your characters",
+				"Characters",
 				"/settings",
 				"user",
-				["claim", "refresh characters", "battle.net", "alts"],
-				"characters",
-				"Settings · Account",
+				["settings", "account", "claim", "refresh characters", "battle.net", "alts"],
+				undefined,
+				"Settings",
+				true,
 			);
 			s(
 				"privacy",
 				"Privacy",
-				"/settings",
+				"/settings/privacy",
 				"hide",
-				["hide battletag", "show battletag", "privacy"],
-				"privacy",
-				"Settings · Account",
+				["hide battletag", "show battletag", "hide location", "share addons", "privacy"],
+				undefined,
+				"Settings",
 			);
-			s(
-				"ai",
-				"AI apps",
-				"/settings",
-				"ai",
-				["claude", "chatgpt", "mcp", "connect", "assistant"],
-				"ai-apps",
-				"Settings · Account",
-			);
-			s("guilds", "Guild settings", "/settings/guilds", "group", [
+			s("guilds", "Guilds", "/settings/guilds", "group", [
+				"guild settings",
 				"visibility",
 				"public",
 				"members only",
@@ -977,6 +960,15 @@ function useLocalResults(typed: string) {
 				"owner",
 				"guild master",
 			]);
+			s(
+				"data",
+				"Data & account",
+				"/settings/data",
+				"data",
+				["export", "download", "delete account", "remove account", "leave", "sign out"],
+				undefined,
+				"Settings",
+			);
 			s("addon", "Addon", "/settings/addon", "puzzle", ["install addon", "update addon", "in-game", "lua"]);
 			if (inApp) {
 				s(
@@ -1006,22 +998,40 @@ function useLocalResults(typed: string) {
 				"guildie for windows",
 			]);
 			s(
-				"whats-new",
-				"What's new",
-				"/settings/app",
-				"sparkles",
-				["changelog", "release notes", "updates"],
-				"whats-new",
-				"Settings · App",
-			);
-			s(
 				"computers",
 				"Connected computers",
 				"/settings/app",
 				"computer",
 				["devices", "tokens", "uploader", "helper", "disconnect"],
 				"computers",
-				"Settings · App",
+				"Settings · Windows app",
+			);
+			s(
+				"whats-new",
+				"What's new",
+				"/settings/app",
+				"sparkles",
+				["changelog", "release notes", "updates"],
+				"whats-new",
+				"Settings · Windows app",
+			);
+			s(
+				"ai",
+				"AI apps",
+				"/settings/ai",
+				"ai",
+				["claude", "chatgpt", "mcp", "connect", "assistant"],
+				undefined,
+				"Settings",
+			);
+			s(
+				"experimental",
+				"Experimental",
+				"/settings/experimental",
+				"sparkles",
+				["ui backups", "backups", "live sync", "notifications", "labs"],
+				undefined,
+				"Settings",
 			);
 		}
 

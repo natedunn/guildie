@@ -583,6 +583,14 @@ end
 local ARMOR_NAMES = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
 local LABELS = { upgrade = "upgrade", maybe = "possible upgrade", empty = "empty slot" }
 
+--- A verdict's word: "upgrade", "possible upgrade", "empty slot", or "off-spec
+--- upgrade" when it's for their other talent build (dual spec: `offSpec`),
+--- not a second tree of the one they play.
+function U.label(v, m)
+    if v.second and m.offSpec then return "off-spec upgrade" end
+    return LABELS[v.kind] or "possible upgrade"
+end
+
 -- Short stat names for "-3 Int" (STAT_SHORT in upgrades.ts).
 local STAT_SHORT = {
     STRENGTH = "Str", AGILITY = "Agi", STAMINA = "Sta", INTELLECT = "Int", SPIRIT = "Spi",
@@ -609,7 +617,7 @@ function U.lostNotes(v, notes)
 end
 
 --- What the item is to you, as a row's right side: "upgrade",
---- "upgrade (-3 Int)", "possible upgrade (cloth)", "empty slot", "not an upgrade",
+--- "upgrade (-3 Int)", "possible upgrade (cloth)", "off-spec upgrade (Shadow)", "empty slot", "not an upgrade",
 --- "needs lvl 30", "can't use"; nil when you wear it.
 function U.forYou(item, itemID, m, rules)
     if itemID and contains(m.worn, itemID) then return nil end
@@ -625,7 +633,7 @@ function U.forYou(item, itemID, m, rules)
         end
         return "can't use"
     end
-    local text = LABELS[v.kind] or "possible upgrade"
+    local text = U.label(v, m)
     -- No percent: the weights are a best guess, not precise enough to quote;
     -- the game's compare tooltip shows the actual stat changes.
     local notes = {}
@@ -736,7 +744,8 @@ end
 
 --- Rows under the tooltip's Guildie header, one per person, upgrades first:
 --- { left = "Brisket", right = "upgrade (Feral)" }, { left = "Pip", right =
---- "possible upgrade (Str/Int/Agi)" }, { left = "Miller", right = "possible upgrade (in 2 lvls)" },
+--- "possible upgrade (Str/Int/Agi)" }, { left = "Holly", right = "off-spec upgrade (Shadow)" },
+--- { left = "Miller", right = "possible upgrade (in 2 lvls)" },
 --- { left = "Todd", right = "possible upgrade (Enhancement, cloth)" }, { left = "Skurg",
 --- right = "empty slot (Arms)" }, or nil. `color(name, classId)` colors a name.
 function U.lines(item, itemID, color)
@@ -751,7 +760,6 @@ function U.lines(item, itemID, color)
     local members = ns.peers and ns.peers.members(data.members, data.rules) or data.members
     local picks = U.suggest(item, members, data.rules, { now = now, skip = skip, itemID = itemID, max = 3 })
     if #picks == 0 then return nil end
-    local LABELS = { upgrade = "upgrade", maybe = "possible upgrade", empty = "empty slot" }
     local ARMOR_NAMES = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }
     local rows = {}
     for _, p in ipairs(picks) do
@@ -764,7 +772,7 @@ function U.lines(item, itemID, color)
         if v.off and ARMOR_NAMES[v.off] then table.insert(notes, ARMOR_NAMES[v.off]) end
         if v.at then table.insert(notes, U.levelsAway(v.at, p.member.level)) end
         U.lostNotes(v, notes)
-        local right = (LABELS[v.kind] or "possible upgrade") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
+        local right = U.label(v, p.member) .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
         -- Already in order (suggest): upgrades, then possible upgrades.
         table.insert(rows, { left = color(p.member.name, p.member.classId), right = right })
     end

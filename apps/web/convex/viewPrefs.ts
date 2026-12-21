@@ -10,6 +10,9 @@ import { requireUserId } from "./users";
 // Windows app alike. The URL wins over these: a shared link opens as sent
 // (src/lib/view-prefs.ts).
 
+/** Most roster views a player can save. */
+const MAX_VIEWS = 12;
+
 /** Their saved settings by page, or null when signed out. */
 export const mine = query({
 	args: {},
@@ -33,8 +36,19 @@ export const set = mutation({
 		const userId = await requireUserId(ctx);
 		// Short values only: these are option names, not text.
 		for (const page of Object.values(pages)) {
+			if (Array.isArray(page)) continue;
 			for (const value of Object.values(page ?? {})) {
 				if (typeof value === "string" && value.length > 32) throw new ConvexError("Setting too long");
+			}
+		}
+		const views = pages.rosterViews;
+		if (views) {
+			if (views.length > MAX_VIEWS) throw new ConvexError(`At most ${MAX_VIEWS} saved views.`);
+			for (const view of views) {
+				if (!view.name.trim() || view.name.length > 32) throw new ConvexError("Name a view in 1 to 32 characters.");
+				if (!view.cols.length || view.cols.length > 16 || view.cols.some((c) => c.length > 32)) {
+					throw new ConvexError("A view has 1 to 16 columns.");
+				}
 			}
 		}
 		const row = await ctx.db

@@ -19,7 +19,7 @@ import { UpgradeWhy } from "@/components/upgrade-why";
 import { houseReady, useAuctionPrices } from "@/lib/auctions";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
+import { OFF_SPEC_HINT, VERDICT_HINTS, verdictLabel } from "@/lib/verdict";
 
 // The item panel: click any item and it slides in from the right over the
 // page you're on (`?item=<id>`, so Back closes it). What the item is, who in
@@ -273,10 +273,10 @@ function ItemPanel({ itemId, onClose }: { itemId: number; onClose: () => void })
 											<span className="num">{u.level}</span> {u.spec}
 										</span>
 										<span
-											title={VERDICT_HINTS[u.kind]}
+											title={u.offSpec ? OFF_SPEC_HINT : VERDICT_HINTS[u.kind]}
 											className={cn("pill ml-auto flex-none px-2 py-0", u.kind === "upgrade" && "text-foreground")}
 										>
-											{verdictLabel(u.kind, u.at, u.level)}
+											{verdictLabel(u.kind, u.at, u.level, u.offSpec)}
 										</span>
 									</div>
 									<p className="text-xs text-muted-foreground">

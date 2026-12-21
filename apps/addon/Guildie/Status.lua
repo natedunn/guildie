@@ -47,6 +47,22 @@ function S.talentRanks(talents)
     return table.concat(parts, ",")
 end
 
+--- What Guildie has for the build (dual spec) the game is in: the same
+--- group's, else one with the same talents (an older save without its
+--- group), else the active one. A swap alone isn't a change.
+function S.buildFor(me, talents)
+    local builds = talents.builds
+    if type(builds) ~= "table" then return talents end
+    for _, b in ipairs(builds) do
+        if me.talentGroup and b.group == me.talentGroup then return b end
+    end
+    local ranks = S.talentRanks(me.talents)
+    for _, b in ipairs(builds) do
+        if b.ranks and b.ranks == ranks then return b end
+    end
+    return talents
+end
+
 local function inventoryKey(items)
     local parts = {}
     for _, item in ipairs(items or {}) do parts[#parts + 1] = item.id .. ":" .. item.count end
@@ -91,7 +107,7 @@ function S.compare(me, entry)
 
     -- Talents: an empty read is more likely the game not answering than a
     -- reset, so it says nothing.
-    local talents = entry.talents or {}
+    local talents = S.buildFor(me, entry.talents or {})
     local points = ns.points(me)
     if points > 0 then
         local total = talents.total or 0

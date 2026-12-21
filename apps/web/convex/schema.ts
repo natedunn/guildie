@@ -46,6 +46,17 @@ export const vTalentTree = v.object({
 	talents: v.array(v.object({ id: v.optional(v.number()), name: v.string(), rank: v.number() })),
 });
 
+/**
+ * One of a character's talent builds (dual spec): the game's talent group
+ * (1 or 2), whether it's the one in use, and its trees with points, most
+ * points first.
+ */
+export const vTalentGroup = v.object({
+	group: v.number(),
+	active: v.boolean(),
+	trees: v.array(vTalentTree),
+});
+
 export const vProfession = v.object({
 	id: v.number(),
 	name: v.string(),
@@ -130,6 +141,11 @@ export const vViewPrefPages = {
 			unclaimed: v.optional(v.boolean()),
 		}),
 	),
+	/**
+	 * The roster views the player saved: a name and its columns (the column
+	 * keys in src/routes/g/$region/$slug/index.tsx). Their own, nobody else's.
+	 */
+	rosterViews: v.optional(v.array(v.object({ name: v.string(), cols: v.array(v.string()) }))),
 };
 
 export default defineSchema({
@@ -207,9 +223,14 @@ export default defineSchema({
 		averageItemLevel: v.optional(v.number()),
 		equipment: v.optional(v.array(vEquippedItem)),
 		professions: v.optional(v.array(vProfession)),
-		/** Trees with points spent, most points first. */
+		/** Trees with points spent, most points first: the active talent group's. */
 		talentTrees: v.optional(v.array(vTalentTree)),
-		/** When we first saw Blizzard's current talentTrees (compared with addon uploads). */
+		/**
+		 * Every talent group (dual spec), from the same fetch as `talentTrees`.
+		 * Unset until the character's next sync after dual spec support.
+		 */
+		talentGroups: v.optional(v.array(vTalentGroup)),
+		/** When we first saw Blizzard's current builds change (a swap alone doesn't count). */
 		talentsChangedAt: v.optional(v.number()),
 		/**
 		 * Per part, the `lastLoginAt` of the sync that last fetched it. A part
@@ -359,6 +380,15 @@ export default defineSchema({
 		 */
 		statPriority: v.optional(vStatPriority),
 		/**
+		 * Dual spec: which talent group (1 or 2) is the main spec, if the
+		 * player chose (unset: group 1, the game's primary). `statPriority`
+		 * is the main spec's; `offStatPriority` the other build's, the same
+		 * kind of choice. Changing the main spec swaps them, so each stays
+		 * with its build.
+		 */
+		mainSpec: v.optional(v.number()),
+		offStatPriority: v.optional(vStatPriority),
+		/**
 		 * The armor and weapon types this character prefers, if the player
 		 * chose (armor and weapon subclass ids): others count less in gear
 		 * suggestions, or (strict) aren't suggested (shared/upgrades.ts).
@@ -439,7 +469,9 @@ export default defineSchema({
 		 * still says "Connected" instead of "expired".
 		 */
 		collectedAt: v.optional(v.number()),
-	}).index("by_code", ["code"]),
+	})
+		.index("by_code", ["code"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * One-time codes the desktop app swaps for a signed-in session in its own
@@ -450,7 +482,9 @@ export default defineSchema({
 		codeHash: v.string(),
 		userId: v.id("users"),
 		expiresAt: v.number(),
-	}).index("by_codeHash", ["codeHash"]),
+	})
+		.index("by_codeHash", ["codeHash"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * The latest in-game snapshot per character, uploaded by the helper from
@@ -471,12 +505,16 @@ export default defineSchema({
 		level: v.optional(v.number()),
 		xp: v.optional(v.number()),
 		xpMax: v.optional(v.number()),
-		/** Gold on hand, in copper (addon 0.26+). Private: only the character's own player sees it. */
+		/** Gold on hand, in copper. Private: only the character's own player sees it. */
 		money: v.optional(v.number()),
+		/** When `money` was read, ms. Without it `money` is an older addon's logout read, always 0: ignore it. */
+		moneyAt: v.optional(v.number()),
 		classToken: v.optional(v.string()),
 		raceToken: v.optional(v.string()),
 		guild: v.optional(v.object({ name: v.string(), rank: v.optional(v.string()), rankIndex: v.optional(v.number()) })),
 		talentTrees: v.array(vTalentTree),
+		/** The talent group (1 or 2) `talentTrees` were read from (addon 0.30+); older addons don't say. */
+		talentGroup: v.optional(v.number()),
 		/**
 		 * When the talents were last read successfully (addon 0.19+). A failed
 		 * read keeps the last talents and this time; older addons don't send it,
@@ -524,7 +562,9 @@ export default defineSchema({
 		/** Additive completion confirmations from the addon; never removed by an older upload. */
 		completedQuestIds: v.optional(v.array(v.number())),
 		deliveryIds: v.optional(v.array(v.string())),
-	}).index("by_slug", ["flavor", "region", "slug"]),
+	})
+		.index("by_slug", ["flavor", "region", "slug"])
+		.index("by_user", ["userId"]),
 
 	/**
 	 * Blizzard's id and name for each class's talent trees, learned from synced

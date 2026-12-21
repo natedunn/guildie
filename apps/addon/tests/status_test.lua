@@ -99,6 +99,18 @@ test("one gear change names the item; level and skill never count down", functio
     eq(changes[1], "New gear: Broadsword of the Eagle")
 end)
 
+test("talents: a swap to the other build (dual spec) isn't a change", function()
+    local builds = {
+        { group = 1, total = 8, ranks = "200:5,300:3" },
+        { group = 2, total = 6, ranks = "500:3,600:3" },
+    }
+    local other = { { id = 500, rank = 3 }, { id = 600, rank = 3 } }
+    eq(#S.compare(me({ talentGroup = 2, talents = other }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } })), 0, "group 2 matches")
+    eq(#S.compare(me({ talents = other }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } })), 0, "no group: matched by talents")
+    local changes = S.compare(me({ talentGroup = 2, talents = { { id = 500, rank = 3 }, { id = 601, rank = 3 } } }), entry({ talents = { total = 8, ranks = "200:5,300:3", builds = builds } }))
+    eq(changes[1], "Talents changed (respec)", "group 2 respecced")
+end)
+
 test("talents: same points, other talents is a respec; an empty read says nothing", function()
     local changes = S.compare(me({ talents = { { id = 200, rank = 4 }, { id = 301, rank = 4 } } }), entry())
     eq(changes[1], "Talents changed (respec)")

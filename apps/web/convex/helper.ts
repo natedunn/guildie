@@ -235,11 +235,11 @@ export const ingest = mutation({
 							level: c.level,
 							xp: c.xp,
 							xpMax: c.xpMax,
-							money: c.money,
 							classToken: c.classToken,
 							raceToken: c.raceToken,
 							guild: c.guild,
 							talentTrees: await treesFromRanks(ctx, c.talents),
+							talentGroup: c.talentGroup,
 							talentsCapturedAt: c.talentsAt,
 						}
 					: {
@@ -248,13 +248,21 @@ export const ingest = mutation({
 							level: existing.level,
 							xp: existing.xp,
 							xpMax: existing.xpMax,
-							money: existing.money,
 							classToken: existing.classToken,
 							raceToken: existing.raceToken,
 							guild: existing.guild,
 							talentTrees: existing.talentTrees,
+							talentGroup: existing.talentGroup,
 							talentsCapturedAt: existing.talentsCapturedAt,
 						};
+
+			// Gold has its own read time: an upload without one keeps what we had.
+			const money =
+				c.moneyAt !== undefined && c.moneyAt >= (existing?.moneyAt ?? 0)
+					? { money: c.money, moneyAt: c.moneyAt }
+					: existing?.moneyAt !== undefined
+						? { money: existing.money, moneyAt: existing.moneyAt }
+						: {};
 
 			const incomingGear: SnapshotFields["equipment"] = c.equipment && {
 				capturedAt: c.equipment.capturedAt,
@@ -312,6 +320,7 @@ export const ingest = mutation({
 				userId: row.userId,
 				...key,
 				...top,
+				...money,
 				receivedAt: now,
 				equipment,
 				professions,

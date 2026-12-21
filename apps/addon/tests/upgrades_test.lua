@@ -352,6 +352,14 @@ test("tooltip line: possible upgrade (in N lvls) and second spec; nothing when n
     eq(plain(sword_rows[1]), "Rage | upgrade (Fury)")
     eq(plain(sword_rows[2]), "Miller | possible upgrade (in 3 lvls)")
     eq(table.concat(hover(resist)), "No guildmates need this", "nobody")
+    -- Restoration as Brisket's other talent build (dual spec): an off-spec upgrade.
+    local dual = {}
+    for k, v in pairs(vectors.members.Brisket) do dual[k] = v end
+    dual.offSpec = true
+    _G.GuildieData = guildData({ dual, vectors.members.Frosty })
+    eq(plain(hover(helm)[2]), "Brisket | off-spec upgrade (Restoration, in 3 lvls)")
+    eq(U.label({ kind = "maybe", second = true }, dual), "off-spec upgrade")
+    eq(U.label({ kind = "maybe", second = true }, vectors.members.Brisket), "possible upgrade", "a second tree of one build")
     -- Older data without `upgrades`: just the reagent line, if any.
     _G.GuildieData = { version = 1, mine = {}, reagents = {} }
     eq(table.concat(hover(sword)), "No guildmates need this")
