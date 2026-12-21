@@ -12,7 +12,8 @@ test("why someone isn't on the guild map", () => {
 	assert.equal(mapHint([{ lastUsedAt: NOW - HOUR }], NOW), "unknown", "an app that doesn't report");
 	assert.equal(mapHint([app("off")], NOW), "live-off");
 	assert.equal(mapHint([app("stopped")], NOW), "live-off");
-	for (const s of ["searching", "stale", "failed"]) assert.equal(mapHint([app(s)], NOW), "live-stuck", s);
+	for (const s of ["searching", "stale", "failed", "permission", "unsupported"])
+		assert.equal(mapHint([app(s)], NOW), "live-stuck", s);
 	for (const s of ["receiving", "waiting", "waiting-game", "calibrating"])
 		assert.equal(mapHint([app(s)], NOW), null, s);
 });

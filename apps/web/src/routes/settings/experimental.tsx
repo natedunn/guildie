@@ -60,15 +60,12 @@ function ExperimentalSettings() {
 function LiveSyncSection() {
 	const status = useDesktopStatus();
 	const app = desktop();
-	const platform = useDesktopPlatform() ?? "win";
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	if (!app?.setLivePixels) return null;
 
 	const statusText = !status?.livePixelsAvailable
-		? platform === "win"
-			? "Requires a build of the app with live capture installed."
-			: `Not available on ${DOWNLOADS[platform].name} yet. Normal sync works.`
+		? "Requires a build of the app with live capture installed. Normal sync works."
 		: !status.livePixelsEnabled
 			? "Capture off. Normal sync on /reload and logout still works."
 			: !status.connected
@@ -82,6 +79,10 @@ function LiveSyncSection() {
 						stale: "No recent data. Keep the square visible.",
 						stopped: "Capture stopped. Enable experimental sync in WoW and /reload to start.",
 						failed: "Capture failed. Turn it off and on to retry.",
+						permission:
+							"Allow Guildie in System Settings → Privacy & Security → Screen Recording, then reopen it. After an app update you may need to turn it off and on there.",
+						unsupported:
+							"This desktop doesn't let apps capture WoW's window (Wayland). Run WoW under X11 or XWayland for live sync. Normal sync works.",
 					}[status.livePixels ?? "waiting"];
 
 	return (
@@ -89,7 +90,7 @@ function LiveSyncSection() {
 			id="live-sync"
 			title="Live sync without reloading"
 			badge="Experimental"
-			description="Reads the Guildie sync square while WoW is in the foreground. Images stay in memory."
+			description="Reads the Guildie sync square while WoW is in the foreground. Images stay in memory; your guild sees where you are on its map (Settings → Privacy hides it)."
 		>
 			<SettingsGroup>
 				<SettingsSwitchRow

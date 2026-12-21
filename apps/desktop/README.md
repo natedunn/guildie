@@ -134,8 +134,9 @@ files itself (below).
   (`Guildie.app/Contents/Resources/addon/Guildie` on macOS), from
   `apps/addon/Guildie` minus `GuildieData.lua` (electron-builder
   `extraResources`). In development the app installs from `apps/addon/Guildie`
-  directly. koffi's binary and the live-pixels capture helper are Windows-only
-  for now.
+  directly. koffi's binary is Windows-only. The live-pixels capture helper
+  (`capture/`, `capture:build`) is built on each OS and goes in as
+  `resources/capture`.
 - Cross-building: the NSIS installer needs `makensis`, and the AppImage needs
   `mksquashfs`; electron-builder's macOS copies of both are Intel-only, so on
   Apple Silicon they run once Rosetta is installed
@@ -230,7 +231,7 @@ logs "Updates: off" (move it to `~/Applications`, or update by hand).
 Because each build is ad-hoc signed, macOS sees every update as a different
 app for privacy permissions: the Keychain may ask again to let Guildie use
 its safe-storage item (choose **Always Allow**), and permissions granted in
-System Settings (Screen Recording, for live pixels later) may need turning
+System Settings (Screen Recording, for live sync) may need turning
 off and on again after an update. A Developer ID signature fixes both.
 
 Trying an update without a release: build the app twice (the second with a
@@ -479,12 +480,12 @@ one on or off (`option`: `"itemsMailed"` or `"reloadReminders"`); status adds
 ## Experimental live pixel sync
 
 The current integration is documented in [live sync](../../docs/live-sync.md).
-Windows builds bundle a capture helper; the app's Settings → Experimental provides
+Every build bundles a capture helper; the app's Settings → Experimental provides
 an opt-in switch. The addon has its own persistent settings under WoW's addon menu.
 The additive optional bridge method `setLivePixels(boolean)` controls capture;
 status adds `livePixelsAvailable`, `livePixelsEnabled` and `livePixels`. Every call
 uses the normal main-frame/origin gate, validates a boolean, and exposes no paths,
-screenshots or tokens. `capture:build` and Windows CI package the helper/runtime.
+screenshots or tokens. `capture:build` and the release workflow package the helper and its runtime.
 
 The following launch flag remains for manual diagnostics:
 
