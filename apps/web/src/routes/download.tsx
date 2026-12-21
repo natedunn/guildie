@@ -10,12 +10,15 @@ import { LandingFooter, LandingNav } from "@/components/landing/chrome";
 import { WindowMock } from "@/components/landing/more";
 import { Button } from "@/components/ui/button";
 import { type DesktopPlatform, DOWNLOADS, RELEASES } from "@/lib/desktop";
+import { useDownloads } from "@/lib/release-notes";
 import { cn } from "@/lib/utils";
 
 // Every download of the Guildie app, side by side. Windows (the beta)
 // downloads straight away; macOS and Linux are alpha builds whose button
 // opens a dialog with what's likely to go wrong and an "I understand" tick
-// (AlphaDownloadButton). Signed out it's drawn like the landing page, with its
+// (AlphaDownloadButton). The files are the newest ones on GitHub Releases
+// (useDownloads); until that's known, or if GitHub doesn't answer, Windows
+// links the release page. Signed out it's drawn like the landing page, with its
 // nav and footer; signed in it's a page in the app shell.
 
 export const Route = createFileRoute("/download")({
@@ -42,6 +45,8 @@ function DownloadPage() {
 }
 
 function Downloads() {
+	const { links, failed } = useDownloads();
+	const windows = typeof links.win === "object" ? links.win.href : RELEASES;
 	return (
 		<section className="relative isolate pb-24">
 			<div
@@ -77,17 +82,17 @@ function Downloads() {
 						size="lg"
 						className="h-10 w-full"
 						nativeButton={false}
-						render={<a href={DOWNLOADS.win.href} target="_blank" rel="noreferrer" />}
+						render={<a href={windows} target="_blank" rel="noreferrer" />}
 					>
 						<HugeiconsIcon icon={Download04Icon} strokeWidth={1.75} />
 						Download
 					</Button>
 				</Platform>
 				<Platform os="mac" icon={AppleIcon} stage="Alpha" spec="macOS 12 or later, Apple Silicon and Intel">
-					<AlphaDownloadButton os="mac" size="lg" className="h-10 w-full" />
+					<AlphaDownloadButton os="mac" link={links.mac} failed={failed} size="lg" className="h-10 w-full" />
 				</Platform>
 				<Platform os="linux" icon={PenguinIcon} stage="Alpha" spec="64-bit AppImage">
-					<AlphaDownloadButton os="linux" size="lg" className="h-10 w-full" />
+					<AlphaDownloadButton os="linux" link={links.linux} failed={failed} size="lg" className="h-10 w-full" />
 				</Platform>
 			</div>
 

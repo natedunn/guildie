@@ -49,20 +49,39 @@ export function visitorOS(nav: NavigatorLike): VisitorOS {
 /** Where the Guildie app's installer is (GitHub Releases; the app updates itself from there too). */
 export const RELEASES = "https://github.com/natedunn/guildie/releases/latest";
 
-/**
- * The download for each system. Windows' installer has the version in its
- * name, so it links the release page; macOS and Linux have stable names.
- */
-export const DOWNLOADS: Record<DesktopPlatform, { name: string; href: string; file: string }> = {
-	win: { name: "Windows", href: `${RELEASES}/download/Guildie-Setup.exe`, file: "Guildie-Setup.exe" },
-	mac: {
-		name: "macOS",
-		href: `${RELEASES}/download/Guildie-mac-universal.dmg`,
-		file: "Guildie-mac-universal.dmg",
-	},
-	linux: {
-		name: "Linux",
-		href: `${RELEASES}/download/Guildie-linux-x86_64.AppImage`,
-		file: "Guildie-linux-x86_64.AppImage",
-	},
+/** Each system's name, and what its download is called (the app's release workflow keeps these names). */
+export const DOWNLOADS: Record<DesktopPlatform, { name: string; file: string }> = {
+	win: { name: "Windows", file: "Guildie-Setup.exe" },
+	mac: { name: "macOS", file: "Guildie-mac-universal.dmg" },
+	linux: { name: "Linux", file: "Guildie-linux-x86_64.AppImage" },
 };
+
+/** What the download page reads of a GitHub release. */
+export type ReleaseWithAssets = {
+	tag_name: string;
+	draft: boolean;
+	prerelease: boolean;
+	assets: { name: string; browser_download_url: string }[];
+};
+
+/**
+ * The newest download there is for each system, from the repo's releases
+ * (newest first). A system can be missing from the newest release (its build
+ * failed) or from all of them: only links that exist are offered. Windows'
+ * installer has its version in the name in older releases.
+ */
+export function pickDownloads(releases: ReleaseWithAssets[]): Partial<Record<DesktopPlatform, string>> {
+	const found: Partial<Record<DesktopPlatform, string>> = {};
+	const versioned = /^Guildie-Setup-[\w.+-]+\.exe$/;
+	for (const release of releases) {
+		if (release.draft || release.prerelease || !release.tag_name.startsWith("desktop-v")) continue;
+		for (const os of Object.keys(DOWNLOADS) as DesktopPlatform[]) {
+			if (found[os]) continue;
+			const asset =
+				release.assets.find((a) => a.name === DOWNLOADS[os].file) ??
+				(os === "win" ? release.assets.find((a) => versioned.test(a.name)) : undefined);
+			if (asset) found[os] = asset.browser_download_url;
+		}
+	}
+	return found;
+}
