@@ -12,6 +12,10 @@
 // A backup is gzipped JSON: { format: 1, wowAccount, createdAt, files: { path: content } },
 // paths relative to the account folder with "/", contents as latin1 strings
 // (one char per byte, so any bytes come back exactly).
+//
+// Files and folders are found whatever their case (wowPath): on Linux a
+// backup from another computer must land on the files the game already has,
+// not beside them under another spelling.
 
 import { createHash } from "node:crypto";
 import {
@@ -28,6 +32,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { wowPath } from "./wowPaths.ts";
 
 export const BACKUP_FORMAT = 1;
 /** Largest backup uploaded (gzipped); the site refuses more (convex/shared/backups.ts). */
@@ -81,7 +86,7 @@ export function isBackupPath(path: string) {
 /** The WoW: Forever account folders: [{ wowAccount, dir }]. */
 export function backupAccounts(wow: string | undefined) {
 	if (!wow) return [];
-	const accounts = join(wow, "_forever_", "WTF", "Account");
+	const accounts = wowPath(wow, "_forever_", "WTF", "Account");
 	return list(accounts)
 		.filter((name) => /^[A-Za-z0-9#_-]{1,64}$/.test(name) && isDir(join(accounts, name)))
 		.map((wowAccount) => ({ wowAccount, dir: join(accounts, wowAccount) }));
@@ -176,17 +181,17 @@ export function collectBackup(dir: string, wowAccount: string): Collected {
 		for (const name of list(folder))
 			if (name.endsWith(".lua")) add(`${prefix}SavedVariables/${name}`, join(folder, name));
 	};
-	savedVariables("", join(dir, "SavedVariables"));
-	for (const name of ACCOUNT_FILES) add(name, join(dir, name));
+	savedVariables("", wowPath(dir, "SavedVariables"));
+	for (const name of ACCOUNT_FILES) add(name, wowPath(dir, name));
 	const characters: string[] = [];
 	for (const realm of list(dir)) {
-		if (realm === "SavedVariables" || !isDir(join(dir, realm))) continue;
+		if (realm.toLowerCase() === "savedvariables" || !isDir(join(dir, realm))) continue;
 		for (const character of list(join(dir, realm))) {
 			const folder = join(dir, realm, character);
 			if (!isDir(folder)) continue;
 			const before = files.size;
-			for (const name of CHARACTER_FILES) add(`${realm}/${character}/${name}`, join(folder, name));
-			savedVariables(`${realm}/${character}/`, join(folder, "SavedVariables"));
+			for (const name of CHARACTER_FILES) add(`${realm}/${character}/${name}`, wowPath(folder, name));
+			savedVariables(`${realm}/${character}/`, wowPath(folder, "SavedVariables"));
 			if (files.size > before) characters.push(`${realm}/${character}`);
 		}
 	}
@@ -279,7 +284,7 @@ export function restoreBackup(accountDir: string, archive: Archive, undoDir: str
 	mkdirSync(join(undoDir, "files"), { recursive: true });
 	const manifest: UndoManifest = { accountDir: root, at: Date.now(), entries: [] };
 	const target = (path: string) => {
-		const file = resolve(root, ...path.split("/"));
+		const file = resolve(wowPath(root, ...path.split("/")));
 		if (!file.startsWith(root + sep)) throw new Error(`Refusing to write outside the account folder: ${path}`);
 		return file;
 	};
@@ -314,7 +319,7 @@ export function undoRestore(undoDir: string) {
 	const root = resolve(manifest.accountDir);
 	for (const { path, existed } of manifest.entries) {
 		if (!isBackupPath(path)) continue;
-		const file = resolve(root, ...path.split("/"));
+		const file = resolve(wowPath(root, ...path.split("/")));
 		if (!file.startsWith(root + sep)) continue;
 		if (existed) copyFileSync(join(undoDir, "files", ...path.split("/")), file);
 		else if (isFile(file)) unlinkSync(file);

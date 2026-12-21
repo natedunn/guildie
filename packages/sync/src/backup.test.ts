@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -141,4 +141,30 @@ test("restore one character only", () => {
 	assert.ok(existsSync(join(other, "Forever", "Todd", "chat-cache.txt")));
 	assert.ok(!existsSync(join(other, "SavedVariables", "Leatrix_Plus.lua")));
 	assert.throws(() => restoreBackup(other, archive, join(other, "..", "u2"), "Forever/Nobody"), /Nothing to restore/);
+});
+
+test("folders and files in another case are found and restored in place", () => {
+	const wow = mkdtempSync(join(tmpdir(), "guildie-backup-case-"));
+	const account = join(wow, "_Forever_", "wtf", "account", "ME");
+	put(join(account, "savedvariables", "Leatrix_Plus.lua"), 'LeaPlusDB = {\n\t["AutoRepair"] = "On",\n}\n');
+	put(join(account, "Config-Cache.wtf"), "mine");
+	put(join(account, "Forever", "Todd", "Chat-Cache.txt"), "chat");
+	const [found] = backupAccounts(wow);
+	assert.equal(found.wowAccount, "ME");
+	const collected = collectBackup(found.dir, "ME");
+	// The backup spells them the game's way, wherever it came from.
+	assert.deepEqual([...collected.files.keys()].sort(), [
+		"Forever/Todd/chat-cache.txt",
+		"SavedVariables/Leatrix_Plus.lua",
+		"config-cache.wtf",
+	]);
+
+	const undo = join(wow, "undo");
+	put(join(account, "Config-Cache.wtf"), "changed since");
+	restoreBackup(found.dir, unpackBackup(packBackup(collected).body), undo);
+	assert.equal(readFileSync(join(account, "Config-Cache.wtf"), "utf8"), "mine");
+	// Replaced, not written beside it under another spelling.
+	assert.deepEqual(readdirSync(account).sort(), ["Config-Cache.wtf", "Forever", "savedvariables"]);
+	undoRestore(undo);
+	assert.equal(readFileSync(join(account, "Config-Cache.wtf"), "utf8"), "changed since");
 });

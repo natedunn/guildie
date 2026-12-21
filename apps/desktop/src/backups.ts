@@ -6,7 +6,6 @@
 
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
 import {
 	type Api,
 	backupAccounts,
@@ -18,6 +17,7 @@ import {
 	restoreBackup,
 	undoRestore,
 	unpackBackup,
+	wowPath,
 } from "@guildie/sync";
 import { settings } from "./settings.ts";
 
@@ -134,7 +134,7 @@ export class Backups {
 			throw new Error("Unknown character.");
 		if (this.busy) throw new Error("Already working on a backup.");
 		const wow = this.wow();
-		if (!wow || !existsSync(join(wow, "_forever_")))
+		if (!wow || !existsSync(wowPath(wow, "_forever_")))
 			throw new Error("WoW: Forever wasn't found. Choose your World of Warcraft folder first.");
 		if (await this.wowRunning()) throw new Error("Close WoW first: it rewrites these files when you log out.");
 		this.set("restore");
@@ -148,7 +148,7 @@ export class Backups {
 				info.sha256,
 			);
 			if (archive.wowAccount !== info.wowAccount) throw new Error("Not the backup that was asked for.");
-			const dir = join(wow, "_forever_", "WTF", "Account", archive.wowAccount);
+			const dir = wowPath(wow, "_forever_", "WTF", "Account", archive.wowAccount);
 			const { written } = restoreBackup(dir, archive, this.undoDir, character as string | undefined);
 			this.log(`Restored UI backup ${id} into ${dir}${character ? ` (${character})` : ""}: ${written} files`);
 			this.done("restored");
