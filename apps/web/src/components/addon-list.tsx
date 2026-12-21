@@ -102,8 +102,18 @@ export function AddonSiteLink({ addon, className }: { addon: Pick<AddonRow, "url
 	);
 }
 
-/** One player's addons, one per row (modules folded into their addon). */
-export function AddonList({ addons, className }: { addons: AddonRow[]; className?: string }) {
+/**
+ * One player's addons, one per row (modules folded into their addon).
+ * `computers`: where one is that isn't on all of the player's computers (only
+ * sent to the player).
+ */
+export function AddonList({
+	addons,
+	className,
+}: {
+	addons: (AddonRow & { computers?: string[] })[];
+	className?: string;
+}) {
 	return (
 		<ul className={cn("surface-card card-clip divide-y divide-border text-[0.8125rem]", className)}>
 			{addons.map((a) => (
@@ -112,6 +122,11 @@ export function AddonList({ addons, className }: { addons: AddonRow[]; className
 						addon={a}
 						aside={
 							<div className="flex flex-none items-center gap-3">
+								{a.computers && (
+									<span className="max-w-40 truncate text-xs text-muted-foreground" title={a.computers.join(", ")}>
+										Only on {a.computers.join(", ")}
+									</span>
+								)}
 								{a.users[0]?.version && (
 									<span className="num hidden max-w-32 truncate text-xs text-muted-foreground sm:inline">
 										{a.users[0].version}

@@ -39,6 +39,7 @@ export const exportData = query({
 			unclaimedCharacters,
 			trackedCrafts,
 			addons,
+			addonReads,
 			connectedComputers,
 			connectedAiApps,
 			uiBackups,
@@ -80,6 +81,10 @@ export const exportData = query({
 				.query("playerAddons")
 				.withIndex("by_user", (q) => q.eq("userId", userId))
 				.unique(),
+			ctx.db
+				.query("playerAddonReads")
+				.withIndex("by_user", (q) => q.eq("userId", userId))
+				.collect(),
 			ctx.db
 				.query("helperTokens")
 				.withIndex("by_user", (q) => q.eq("userId", userId))
@@ -194,6 +199,7 @@ export const exportData = query({
 			unclaimedCharacters,
 			trackedCrafts: enrichedTracked,
 			addons,
+			addonReads,
 			connectedComputers,
 			connectedAiApps,
 			uiBackups,
@@ -233,6 +239,7 @@ export const deleteAccount = mutation({
 			aiConnections,
 			aiConnectCodes,
 			playerAddons,
+			playerAddonReads,
 			notifications,
 		] = await Promise.all([
 			ctx.db
@@ -300,6 +307,10 @@ export const deleteAccount = mutation({
 				.withIndex("by_user", (q) => q.eq("userId", userId))
 				.collect(),
 			ctx.db
+				.query("playerAddonReads")
+				.withIndex("by_user", (q) => q.eq("userId", userId))
+				.collect(),
+			ctx.db
 				.query("notifications")
 				.withIndex("by_user", (q) => q.eq("userId", userId))
 				.take(NOTIFICATION_BATCH),
@@ -322,6 +333,7 @@ export const deleteAccount = mutation({
 			aiConnections,
 			aiConnectCodes,
 			playerAddons,
+			playerAddonReads,
 			notifications,
 		]) {
 			for (const row of list) await ctx.db.delete(row._id);

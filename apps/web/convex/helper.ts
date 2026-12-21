@@ -13,6 +13,7 @@ import {
 	parseTrainers,
 	type TrainerRead,
 } from "./addonPayload";
+import { forgetComputer, storeRead } from "./addons";
 import { type AddonView, addonView } from "./addonView";
 import { sha256 } from "./claims";
 import { noteLevel } from "./feed";
@@ -83,7 +84,9 @@ export const revokeToken = mutation({
 	handler: async (ctx, { tokenId }) => {
 		const userId = await requireUserId(ctx);
 		const token = await ctx.db.get(tokenId);
-		if (token?.userId === userId) await ctx.db.delete(tokenId);
+		if (token?.userId !== userId) return;
+		await ctx.db.delete(tokenId);
+		await forgetComputer(ctx, userId, tokenId);
 	},
 });
 
@@ -208,8 +211,8 @@ export const ingest = mutation({
 		const claimedAt = lastClaimAt(owned);
 		const accepted: string[] = [];
 		let inventoryChanged = false;
-		// The addons running: account-wide, so the newest read in this upload.
-		let addons: AddonCharacter["addons"];
+		// The addons running: the newest read in this upload, and whose it is.
+		let addons: { from: string; read: NonNullable<AddonCharacter["addons"]> } | undefined;
 		const unmatched: string[] = [];
 		const rejected: string[] = [];
 		// Each profession's catalog, read once per upload.
@@ -387,7 +390,8 @@ export const ingest = mutation({
 				}
 			}
 			accepted.push(match.slug);
-			if (c.addons && (!addons || c.addons.capturedAt > addons.capturedAt)) addons = c.addons;
+			if (c.addons && (!addons || c.addons.capturedAt > addons.read.capturedAt))
+				addons = { from: `${key.region}/${key.slug}`, read: c.addons };
 			if (c.inventory && (await storeInventory(ctx, row.userId, key, c.inventory, now))) inventoryChanged = true;
 			if (c.keybinds) await storeKeybinds(ctx, row.userId, key, c.keybinds, now);
 
@@ -430,7 +434,7 @@ export const ingest = mutation({
 		}
 		// A newer bag or bank read: re-check the player's open craft requests.
 		if (inventoryChanged) await refreshMats(ctx, row.userId);
-		if (addons) await storeAddons(ctx, row.userId, addons, now);
+		if (addons) await storeAddons(ctx, row, addons.from, addons.read, now);
 		// Trainer windows the addon read: game facts, not a character's, so they
 		// count from any signed-in player, and a bad one only drops the trainers.
 		if (trainers?.length) {
@@ -447,28 +451,24 @@ export const ingest = mutation({
 });
 
 /**
- * The addons running (payload 7), kept only while the player shares them
- * (convex/addons.ts) and only when newer. Never touches their choice.
+ * The addons running (payload 7), kept only while the player shares them, per
+ * computer and character (convex/addons.ts). Never touches their choice.
  */
 async function storeAddons(
 	ctx: MutationCtx,
-	userId: Id<"users">,
+	token: Doc<"helperTokens">,
+	character: string,
 	addons: NonNullable<AddonCharacter["addons"]>,
 	now: number,
 ) {
-	const row = await ctx.db
-		.query("playerAddons")
-		.withIndex("by_user", (q) => q.eq("userId", userId))
-		.unique();
-	if (!row || row.share === "none") return;
-	if (row.capturedAt !== undefined && row.capturedAt > addons.capturedAt) return;
-	await ctx.db.patch(row._id, { list: addons.list, capturedAt: addons.capturedAt, receivedAt: now });
+	const list = await storeRead(ctx, token, character, addons, now);
+	if (!list) return;
 	// New CurseForge projects: look them up now rather than at the daily run.
 	const mapped = await foldersFor(
 		ctx,
-		addons.list.filter((a) => !a.curseId).map((a) => a.name),
+		list.filter((a) => !a.curseId).map((a) => a.name),
 	);
-	const ids = [...addons.list.flatMap((a) => (a.curseId ? [a.curseId] : [])), ...mapped.values()];
+	const ids = [...list.flatMap((a) => (a.curseId ? [a.curseId] : [])), ...mapped.values()];
 	if (await anyUnknown(ctx, ids)) await ctx.scheduler.runAfter(0, internal.addonCatalog.refresh, {});
 }
 

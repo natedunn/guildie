@@ -15,6 +15,10 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+### Improvements
+
+- **Guildie:** If you share your addons and play on more than one computer, your list now has the addons from all of them instead of switching to whichever you used last. Taking a break doesn't change it; a computer you stop using drops out after 30 days of playing elsewhere.
+
 ## 0.4.8
 
 ### New

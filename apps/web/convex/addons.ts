@@ -1,11 +1,22 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, type QueryCtx, query } from "./_generated/server";
+import { type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { catalogFor, foldersFor } from "./addonCatalog";
 import { access } from "./guilds";
 import { vAddonShare, vRegion } from "./schema";
-import { type AddonEntry, canSeeAddons, summarizeAddons } from "./shared/addons";
+import {
+	type AddonEntry,
+	type AddonRead,
+	type AddonRow,
+	addRead,
+	canSeeAddons,
+	combineReads,
+	computerName,
+	countedReads,
+	sameComputer,
+	summarizeAddons,
+} from "./shared/addons";
 import { requireUserId } from "./users";
 
 // The addons players run in game (playerAddons in schema.ts). Opt in: the
@@ -31,6 +42,123 @@ export async function addonRow(ctx: QueryCtx, userId: Id<"users">) {
 		.unique();
 }
 
+const readsOf = (ctx: QueryCtx, userId: Id<"users">) =>
+	ctx.db
+		.query("playerAddonReads")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.collect();
+
+const forMerge = (r: Doc<"playerAddonReads">) => ({
+	_id: r._id,
+	computer: r.tokenId as string | undefined,
+	character: r.character,
+	capturedAt: r.capturedAt,
+	list: r.list,
+});
+
+/**
+ * An upload's addons, from one character on one computer: its read there, and
+ * the player's list worked out again. Kept only while the player shares.
+ * Returns the combined list if it changed, else null.
+ */
+export async function storeRead(
+	ctx: MutationCtx,
+	token: Doc<"helperTokens">,
+	character: string,
+	addons: { capturedAt: number; list: AddonEntry[] },
+	now: number,
+): Promise<AddonEntry[] | null> {
+	const { userId } = token;
+	const row = await addonRow(ctx, userId);
+	if (!row || row.share === "none") return null;
+	let docs = await readsOf(ctx, userId);
+	// The list from before computers were told apart (it may be newer than this).
+	if (!docs.length && row.list && row.capturedAt !== undefined) {
+		const { list, capturedAt } = row;
+		await ctx.db.insert("playerAddonReads", { userId, capturedAt, receivedAt: row.receivedAt ?? now, list });
+		docs = await readsOf(ctx, userId);
+	}
+	// Signing in again gives the same computer a new token: its reads move
+	// over. One of the same name that's still in use is another computer.
+	const others = new Map(docs.flatMap((d) => (d.tokenId && d.tokenId !== token._id ? [[d.tokenId, d.label]] : [])));
+	for (const [tokenId, label] of others) {
+		if (!sameComputer(token, label, await ctx.db.get(tokenId))) continue;
+		for (const d of docs) {
+			if (d.tokenId !== tokenId) continue;
+			d.tokenId = token._id;
+			await ctx.db.patch(d._id, { tokenId: token._id });
+		}
+	}
+	const reads = docs.map(forMerge);
+	const next = addRead<(typeof reads)[number]>(reads, { computer: token._id, character, ...addons });
+	if (next === reads) return null;
+	const kept = new Map(next.flatMap((r) => ("_id" in r ? [[r._id, r] as const] : [])));
+	for (const r of reads) {
+		const after = kept.get(r._id);
+		if (!after) await ctx.db.delete(r._id);
+		else if (after !== r) await ctx.db.patch(r._id, { list: after.list });
+	}
+	await ctx.db.insert("playerAddonReads", {
+		userId,
+		tokenId: token._id,
+		label: token.label,
+		character,
+		receivedAt: now,
+		...addons,
+	});
+	return await saveCombined(ctx, row, next, now);
+}
+
+async function saveCombined(ctx: MutationCtx, row: Doc<"playerAddons">, reads: AddonRead[], now: number) {
+	const list = combineReads(reads);
+	await ctx.db.patch(row._id, { list, capturedAt: Math.max(...reads.map((r) => r.capturedAt)), receivedAt: now });
+	return list;
+}
+
+/** The player disconnected a computer: its addons go from their list. */
+export async function forgetComputer(ctx: MutationCtx, userId: Id<"users">, tokenId: Id<"helperTokens">) {
+	const reads = await readsOf(ctx, userId);
+	const theirs = reads.filter((r) => r.tokenId === tokenId);
+	if (!theirs.length) return;
+	for (const r of theirs) await ctx.db.delete(r._id);
+	const row = await addonRow(ctx, userId);
+	if (!row) return;
+	const left = reads.filter((r) => r.tokenId !== tokenId);
+	if (left.length) await saveCombined(ctx, row, left.map(forMerge), row.receivedAt ?? Date.now());
+	else await ctx.db.patch(row._id, { list: undefined, capturedAt: undefined, receivedAt: undefined });
+}
+
+/**
+ * For the player only: the computers their list comes from (when there are
+ * several), with each addon that isn't on all of them marked with where it is.
+ */
+async function byComputer(ctx: QueryCtx, userId: Id<"users">, addons: AddonRow[]) {
+	const reads = (await readsOf(ctx, userId)).filter((r) => r.tokenId);
+	const counted = new Set(reads.length ? countedReads(reads) : []);
+	const computers = new Map<string, { name: string; capturedAt: number; counted: boolean; folders: Set<string> }>();
+	for (const r of reads.sort((a, b) => b.capturedAt - a.capturedAt)) {
+		const id = r.tokenId as string;
+		// Newest read first, so a computer's date and whether it counts are that one's.
+		const c = computers.get(id) ?? {
+			name: computerName(r.label),
+			capturedAt: r.capturedAt,
+			counted: counted.has(r),
+			folders: new Set<string>(),
+		};
+		if (counted.has(r)) for (const a of r.list) c.folders.add(a.name.toLowerCase());
+		computers.set(id, c);
+	}
+	if (computers.size < 2) return { addons, computers: [] };
+	const inUse = [...computers.values()].filter((c) => c.counted);
+	return {
+		addons: addons.map((a) => {
+			const on = inUse.filter((c) => a.folders.some((f) => c.folders.has(f.toLowerCase())));
+			return on.length && on.length < inUse.length ? { ...a, computers: on.map((c) => c.name) } : a;
+		}),
+		computers: [...computers.values()].map(({ folders: _folders, ...c }) => c),
+	};
+}
+
 /**
  * A character's Addons tab: its player's list if the viewer may see it, null
  * otherwise. The player always gets an answer, with their choice, so the tab
@@ -47,11 +175,12 @@ export async function characterAddons(
 	if (!canSeeAddons(share, viewer)) return null;
 	if (!viewer.isOwner && !row?.list) return null;
 	const list = row?.list ?? [];
+	const addons: (AddonRow & { computers?: string[] })[] = await summarize(ctx, [{ list }]);
 	return {
 		share,
 		mine: viewer.isOwner,
 		capturedAt: row?.capturedAt,
-		addons: await summarize(ctx, [{ list }]),
+		...(viewer.isOwner ? await byComputer(ctx, ownerId, addons) : { addons, computers: [] }),
 	};
 }
 
@@ -66,7 +195,7 @@ export const mine = query({
 	},
 });
 
-/** Choose who sees my addons. "none" deletes the list we kept. */
+/** Choose who sees my addons. "none" deletes the lists we kept. */
 export const setShare = mutation({
 	args: { share: vAddonShare },
 	handler: async (ctx, { share }) => {
@@ -77,6 +206,7 @@ export const setShare = mutation({
 			return;
 		}
 		if (share === "none") {
+			for (const read of await readsOf(ctx, userId)) await ctx.db.delete(read._id);
 			await ctx.db.patch(row._id, { share, list: undefined, capturedAt: undefined, receivedAt: undefined });
 		} else {
 			await ctx.db.patch(row._id, { share });
