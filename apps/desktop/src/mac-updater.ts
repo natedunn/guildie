@@ -210,6 +210,21 @@ export type MacUpdaterOptions = {
 	pid?: number;
 };
 
+/**
+ * Deletes a folder with an app in it, now. Electron's fs takes app.asar for a
+ * folder unless it's told not to (process.noAsar), and would leave it there.
+ */
+function emptyDir(path: string) {
+	const electron = process as NodeJS.Process & { noAsar?: boolean };
+	const before = electron.noAsar;
+	electron.noAsar = true;
+	try {
+		rmSync(path, { recursive: true, force: true });
+	} finally {
+		electron.noAsar = before;
+	}
+}
+
 const plutil = async (plist: string, key: string) =>
 	(await run("plutil", ["-extract", key, "raw", "-o", "-", plist])).stdout.trim();
 const ditto = async (zip: string, into: string) => {
@@ -238,7 +253,7 @@ export class MacUpdater extends EventEmitter {
 		this.feed = options.feedUrl ?? MAC_FEED;
 		// What's left from a previous run (a download cut short, an update
 		// already installed) is never needed again.
-		rmSync(options.workDir, { recursive: true, force: true });
+		emptyDir(options.workDir);
 		options.onQuit(() => this.install());
 	}
 
@@ -277,7 +292,7 @@ export class MacUpdater extends EventEmitter {
 		this.downloading = info.version;
 		void this.download(info)
 			.catch((e: unknown) => {
-				rmSync(this.o.workDir, { recursive: true, force: true });
+				emptyDir(this.o.workDir);
 				this.emit("error", e instanceof Error ? e : new Error(String(e)));
 			})
 			.finally(() => {
@@ -295,7 +310,7 @@ export class MacUpdater extends EventEmitter {
 		const zip = pickZip(info);
 		if (!zip) throw new Error(`latest-mac.yml for ${info.version} lists no zip`);
 		const url = new URL(zip.url, this.feed).toString();
-		rmSync(this.o.workDir, { recursive: true, force: true });
+		emptyDir(this.o.workDir);
 		const dir = join(this.o.workDir, info.version);
 		mkdirSync(dir, { recursive: true });
 		const zipPath = join(dir, "update.zip");

@@ -23,8 +23,8 @@
 //
 // No Electron import: the tests run it under plain Node.
 
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rm, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Log } from "@guildie/sync";
 
@@ -187,8 +187,20 @@ export function installerRunning(state: string): boolean {
 /** The version that was rolled back on this computer, if any. */
 export const rejectedVersion = (state: string) => read(join(state, "rejected"));
 
-/** Deletes the previous app, in the background. */
-const dropPrevious = (bundle: string) => rm(previousBundle(bundle), { recursive: true, force: true }, () => {});
+/**
+ * Deletes the previous app, in the background. With rm, not node:fs: Electron's
+ * fs takes the app.asar inside for a folder and leaves it. Renamed first, so a
+ * swap that starts meanwhile has the name to itself.
+ */
+function dropPrevious(bundle: string) {
+	const trash = join(dirname(bundle), `.Guildie-trash-${process.pid}.app`);
+	try {
+		renameSync(previousBundle(bundle), trash);
+	} catch {
+		return; // none there
+	}
+	execFile("/bin/rm", ["-rf", trash], () => {});
+}
 
 export type StartGuardOptions = {
 	state: string;

@@ -55,7 +55,7 @@ function setup(options: { signature?: "good" | "bad"; onOpen?: string } = {}) {
 		chmodSync(join(bin, name), 0o755);
 	};
 	tool("codesign", `echo "$@" >> "${root}/codesign.log"; exit ${options.signature === "bad" ? 1 : 0}`);
-	tool("open", `echo "$@" >> "${root}/open.log"\n${options.onOpen ?? ""}`);
+	tool("open", `echo open >> "${root}/open.log"\n${options.onOpen ?? ""}`);
 	tool("xattr", "exit 0");
 	const text = (name: string) => (existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8") : "");
 	return {
@@ -117,7 +117,7 @@ test("swap on quit: the new app goes in, the old one is kept until its first goo
 	assert.ok(existsSync(previousBundle(s.app)));
 	confirmStart(s.state, s.app);
 	assert.equal(existsSync(s.file("pending")), false);
-	for (let i = 0; i < 100 && existsSync(previousBundle(s.app)); i++) await new Promise((r) => setTimeout(r, 20));
+	for (let i = 0; i < 100 && readdirSync(s.apps).length > 1; i++) await new Promise((r) => setTimeout(r, 20));
 	assert.deepEqual(readdirSync(s.apps), ["Guildie.app"]);
 });
 
@@ -179,7 +179,7 @@ test("Guildie opened during the swap waits, and opens once the update is in", po
 	// Its next start is a good one.
 	writeFileSync(
 		join(s.root, "bin", "open"),
-		`#!/bin/sh\necho "$@" >> "${s.root}/open.log"\nrm -f "${s.file("pending")}"\n`,
+		`#!/bin/sh\necho open >> "${s.root}/open.log"\nrm -f "${s.file("pending")}"\n`,
 	);
 	quitting.kill();
 	assert.equal(await script.done, 0);
