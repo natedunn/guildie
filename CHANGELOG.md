@@ -17,6 +17,9 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ### Improvements
 
+- **Addon, App:** Live sync is now on for everyone who hadn't picked a sync setting, so you show up on your guild's map while you play. If you chose "When you reload or log out", that's kept. The addon's settings are the only place to turn it on or off; the app's switch is gone.
+- **App, Addon:** If the app can't see the live sync square while you play, Guildie tells you in chat at your next login or /reload, and the app tells you when you close the game, with what to check (an overlay covering it) and how to move it in Edit Mode.
+- **Guildie:** The guild map is easier to use: hovering a dot or a name marks the right person every time, guildmates online now pulse, dots that pile up in one place become a count that spreads out when you hover or tap it, and the list is grouped by continent with whoever's online first.
 - **Guildie:** If you share your addons and play on more than one computer, your list now has the addons from all of them instead of switching to whichever you used last. Taking a break doesn't change it; a computer you stop using drops out after 30 days of playing elsewhere.
 
 ## 0.4.8

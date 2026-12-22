@@ -41,6 +41,13 @@ export const WORLD_MAPS: WorldMap[] = [
 	},
 ];
 
+/** What each map a position can be on is called: the guild map's list groups by it. In list order. */
+export const MAP_NAMES: Record<number, string> = {
+	1414: "Kalimdor",
+	1415: "Eastern Kingdoms",
+	2521: "Zephras Isle",
+};
+
 /** The maps a position can be on (the addon's `worldMap`). */
 export const POSITION_MAPS = new Set(WORLD_MAPS.flatMap((m) => Object.keys(m.places).map(Number)));
 

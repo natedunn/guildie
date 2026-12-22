@@ -98,6 +98,8 @@ export type DesktopStatus = {
 	backups?: BackupStatus;
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
+	/** Live sync searched a whole session for the square without finding it (apps after 0.4.8). */
+	liveSquareMissing?: boolean;
 	livePixels?:
 		| "waiting"
 		| "waiting-game"

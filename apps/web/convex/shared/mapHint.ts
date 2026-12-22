@@ -16,7 +16,8 @@ const seenAt = (d: Device) => Math.max(d.appSeenAt ?? 0, d.lastUsedAt ?? 0);
  * - "app": no app in use.
  * - "unknown": an app that doesn't report its state (0.4.7 and older).
  * - "live-off": live sync is off, in the app or the addon.
- * - "live-stuck": live sync is on but can't run, find or read the square.
+ * - "live-stuck": live sync is on but can't run, find or read the square
+ *   ("missing": the app searched a whole session without finding it).
  * null when it reads the game, or will once the game's in front.
  */
 export function mapHint(devices: Device[], now: number) {

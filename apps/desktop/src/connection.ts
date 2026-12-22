@@ -38,6 +38,8 @@ export type Status = {
 	livePixelsEnabled?: boolean;
 	livePixelsAvailable?: boolean;
 	livePixels?: PixelStatus;
+	/** Live sync searched a whole session for the square without finding it (SQUARE_MISSING_MS). */
+	liveSquareMissing: boolean;
 	connected: boolean;
 	account?: string;
 	lastUpload?: LastUpload;
@@ -92,6 +94,14 @@ const WOW_OPEN_CHECK_MS = 30_000;
  */
 const LOCATION_MS = 2 * 60_000;
 const LOCATION_FRESH_MS = 30_000;
+/**
+ * Live sync with WoW in front this long (in all, per game session) without
+ * finding the addon's square: it counts as missing. The addon says so in chat
+ * at the next login or /reload, and the app when the game closes (a
+ * notification over the game wouldn't be seen). Long enough that character
+ * select and loading screens don't count.
+ */
+const SQUARE_MISSING_MS = 5 * 60_000;
 
 export class Connection {
 	/** The site's origin, which the token is kept under. */
@@ -121,7 +131,13 @@ export class Connection {
 	private pixelStatus: PixelStatus | undefined;
 	/** Capture failed and hasn't said anything since: it's restarted right away, so its status alone hides it. */
 	private pixelsFailed = false;
-	private pixelsEnabled = false;
+	/** Live sync runs whenever the build has it: the addon's setting is the only switch. */
+	private readonly pixelsEnabled: boolean;
+	/** Time spent searching for the square this game session (SQUARE_MISSING_MS). */
+	private searchedMs = 0;
+	private searchingSince: number | undefined;
+	/** Searched too long without finding it; cleared only when it's found (or the addon's setting is off). */
+	private squareMissing = false;
 	private liveRecord: { at: number; data: Record<string, unknown> } | undefined;
 	private lastLocation = 0;
 	private readonly automaticPixels: boolean;
@@ -139,7 +155,7 @@ export class Connection {
 		this.automaticPixels = !!pixelConfig && "auto" in pixelConfig;
 		this.origin = origin;
 		this.log = log;
-		this.pixelsEnabled = !!pixelConfig && (!("auto" in pixelConfig) || settings.livePixelsEnabled(origin));
+		this.pixelsEnabled = !!pixelConfig;
 		const saved = loadToken(origin);
 		// Electron's network stack: the system's proxy and certificates, and
 		// *.localhost's self-signed certificate (see main.ts).
@@ -187,6 +203,7 @@ export class Connection {
 					this.pixelStatus = state;
 					if (state === "failed") this.pixelsFailed = true;
 					else if (state !== "waiting" && state !== "stopped") this.pixelsFailed = false;
+					this.trackSearch(state);
 					log(`Live pixels: ${state}`);
 					this.emit();
 				},
@@ -208,6 +225,7 @@ export class Connection {
 			livePixelsEnabled: this.pixelsEnabled,
 			livePixelsAvailable: !!this.pixels,
 			livePixels: this.pixelStatus,
+			liveSquareMissing: this.squareMissing,
 			connected: !!this.account,
 			account: this.account,
 			lastUpload: this.sync.lastUpload,
@@ -263,16 +281,12 @@ export class Connection {
 		this.sync.reset(false);
 	}
 
+	/**
+	 * Retired: live sync is on or off in the addon only. Kept so the bridge
+	 * keeps its shape (sites from app 0.4.8 and older had a switch); does nothing.
+	 */
 	setLivePixels(enabled: unknown) {
 		if (typeof enabled !== "boolean") throw new Error("Expected a boolean");
-		if (enabled && !this.pixels) throw new Error("Live capture is unavailable in this build");
-		this.pixelsEnabled = enabled;
-		this.pixelsFailed = false;
-		settings.setLivePixels(this.origin, enabled);
-		this.sync.clearPixelSnapshot();
-		this.pixels?.stop();
-		this.updatePixelCapture();
-		this.emit();
 	}
 
 	/** Turns one of the experimental notifications on or off (Settings → App). */
@@ -306,7 +320,16 @@ export class Connection {
 				this.wowOpen = running;
 				// The game saved its settings on the way out: back them up (if that's on).
 				if (closed) this.backups.soon(15_000);
+				// Turned off in the addon on the way out: nothing was missing.
+				if (closed && this.squareMissing && savedLivePixelsEnabled(this.sync.wowFolder))
+					this.onNotice(
+						"Guildie couldn't see the live sync square",
+						"So you weren't on your guild's map while you played. Check that nothing covers it (an overlay like Discord's or NVIDIA's), or move it in WoW's Edit Mode. Click to see live sync's status.",
+						`${this.origin}/settings/experimental#live-sync`,
+					);
 				if (opened) {
+					this.searchedMs = 0;
+					this.searchingSince = undefined;
 					this.log("WoW opened: downloading guild data");
 					await this.sync.refreshGuildData();
 				}
@@ -321,7 +344,8 @@ export class Connection {
 	private updatePixelCapture() {
 		if (!this.pixels) return;
 		const savedEnabled = !this.automaticPixels || savedLivePixelsEnabled(this.sync.wowFolder);
-		if (this.account && this.pixelsEnabled && savedEnabled) this.pixels.start();
+		// An uninstalled addon draws no square.
+		if (this.account && this.pixelsEnabled && savedEnabled && this.addonManaged !== false) this.pixels.start();
 		else {
 			this.pixels.stop();
 			this.sync.clearPixelSnapshot();
@@ -343,6 +367,7 @@ export class Connection {
 				void this.checkNotifications();
 			}
 			this.sendLocation();
+			this.checkSquare();
 			return this.sync.tick();
 		}
 		// Offline at start (or since): try the saved token again every minute.
@@ -350,6 +375,31 @@ export class Connection {
 			this.lastRetry = Date.now();
 			await this.verify().catch(() => undefined);
 		}
+	}
+
+	/** Adds up the time live sync spends searching for the square; finding it clears the note. */
+	private trackSearch(state: PixelStatus) {
+		const now = Date.now();
+		if (this.searchingSince !== undefined) this.searchedMs += now - this.searchingSince;
+		this.searchingSince = state === "searching" ? now : undefined;
+		// Found it, or the addon's setting is off (no square to find).
+		if (state === "calibrating" || state === "receiving" || state === "stopped") {
+			this.searchedMs = 0;
+			if (this.squareMissing) {
+				this.squareMissing = false;
+				this.sync.setLiveSquareMissing(false);
+			}
+		}
+	}
+
+	/** Searched SQUARE_MISSING_MS this session: missing, noted for the addon and told when the game closes. */
+	private checkSquare() {
+		const searched = this.searchedMs + (this.searchingSince === undefined ? 0 : Date.now() - this.searchingSince);
+		if (searched < SQUARE_MISSING_MS || this.squareMissing) return;
+		this.squareMissing = true;
+		this.log("Live pixels: can't find the square.");
+		this.sync.setLiveSquareMissing(true);
+		this.emit();
 	}
 
 	/** Where the player is, for the guild map: every LOCATION_MS while live sync reads the game. */
@@ -371,7 +421,9 @@ export class Connection {
 					? "off"
 					: this.pixelsFailed && this.pixelStatus !== "stopped"
 						? "failed"
-						: (this.pixelStatus ?? "waiting");
+						: this.squareMissing
+							? "missing"
+							: (this.pixelStatus ?? "waiting");
 			for (const n of (await this.api.notifications(optIn, live)) ?? [])
 				this.onSiteNotification(n.text, this.origin + n.link);
 		} catch (e) {

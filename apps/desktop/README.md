@@ -480,12 +480,14 @@ one on or off (`option`: `"itemsMailed"` or `"reloadReminders"`); status adds
 ## Experimental live pixel sync
 
 The current integration is documented in [live sync](../../docs/live-sync.md).
-Every build bundles a capture helper; the app's Settings → Experimental provides
-an opt-in switch. The addon has its own persistent settings under WoW's addon menu.
-The additive optional bridge method `setLivePixels(boolean)` controls capture;
-status adds `livePixelsAvailable`, `livePixelsEnabled` and `livePixels`. Every call
-uses the normal main-frame/origin gate, validates a boolean, and exposes no paths,
-screenshots or tokens. `capture:build` and the release workflow package the helper and its runtime.
+Every build bundles a capture helper, which runs whenever the addon's saved
+setting is on (WoW's addon menu, the only switch); Settings → Experimental shows
+its status. After 5 minutes of searching it counts the square as missing: a chat
+line at the next login or `/reload` (through `GuildieData.lua`), and a
+notification when the game closes. The bridge method
+`setLivePixels(boolean)` is retired (validates a boolean, does nothing; kept so
+the bridge keeps its shape); status has `livePixelsAvailable`,
+`livePixelsEnabled` and `livePixels`, and exposes no paths, screenshots or tokens. `capture:build` and the release workflow package the helper and its runtime.
 
 The following launch flag remains for manual diagnostics:
 

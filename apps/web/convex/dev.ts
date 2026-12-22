@@ -293,3 +293,77 @@ export const helperTest = internalMutation({
 		return { token, blizzardId: character.blizzardId, talentTrees: character.talentTrees };
 	},
 });
+
+/**
+ * Puts a guild's members on its map (locations.ts), for trying the Map page
+ * locally: crowds in Orgrimmar, Ironforge and Booty Bay, a few spread out,
+ * some on Zephras Isle and some in instances; about half online now. Uses the
+ * first user as everyone's owner (the map only checks the character).
+ * `npx convex run dev:seedMap '{"guild": "sample-guild"}'`. Local backends only.
+ */
+export const seedMap = internalMutation({
+	args: { guild: v.string(), region: v.optional(vRegion) },
+	handler: async (ctx, { guild: slug, region = "us" }) => {
+		if (!isLocalBackend()) throw new ConvexError("Local backends only");
+		const guild = await ctx.db
+			.query("guilds")
+			.withIndex("by_key", (q) => q.eq("flavor", "forever").eq("region", region).eq("slug", slug))
+			.unique();
+		if (!guild) throw new ConvexError(`No guild ${slug}`);
+		const user = await ctx.db.query("users").first();
+		if (!user) throw new ConvexError("Sign in as a guest first");
+		const members = (await ctx.db.query("characters").collect()).filter((c) => c.guildId === guild._id && c.inRoster);
+		const spots: { zone: string; subzone?: string; map?: number; x?: number; y?: number }[] = [
+			...Array.from({ length: 6 }, (_, i) => ({
+				zone: "Orgrimmar",
+				subzone: "Valley of Strength",
+				map: 1414,
+				x: 0.5825 + i * 0.002,
+				y: 0.4557 + (i % 2) * 0.003,
+			})),
+			...Array.from({ length: 4 }, (_, i) => ({
+				zone: "Dun Morogh",
+				subzone: "Ironforge",
+				map: 1415,
+				x: 0.475 + i * 0.002,
+				y: 0.585,
+			})),
+			...Array.from({ length: 3 }, (_, i) => ({
+				zone: "Stranglethorn Vale",
+				subzone: "Booty Bay",
+				map: 1415,
+				x: 0.425 + i * 0.002,
+				y: 0.935,
+			})),
+			{ zone: "The Barrens", subzone: "The Crossroads", map: 1414, x: 0.53, y: 0.62 },
+			{ zone: "Tanaris", subzone: "Gadgetzan", map: 1414, x: 0.6, y: 0.82 },
+			{ zone: "Elwynn Forest", subzone: "Goldshire", map: 1415, x: 0.46, y: 0.83 },
+			{ zone: "Tirisfal Glades", subzone: "Brill", map: 1415, x: 0.44, y: 0.3 },
+			{ zone: "Zephras Isle", map: 2521, x: 0.4, y: 0.5 },
+			{ zone: "Zephras Isle", map: 2521, x: 0.405, y: 0.505 },
+			{ zone: "Zephras Isle", map: 2521, x: 0.65, y: 0.35 },
+			{ zone: "Blackrock Depths" },
+			{ zone: "Scholomance" },
+		];
+		for (const row of await ctx.db
+			.query("characterLocations")
+			.withIndex("by_guild", (q) => q.eq("guildId", guild._id))
+			.collect())
+			await ctx.db.delete(row._id);
+		const now = Date.now();
+		for (const [i, c] of members.slice(0, spots.length).entries()) {
+			const spot = spots[i];
+			if (!spot) continue;
+			await ctx.db.insert("characterLocations", {
+				flavor: c.flavor,
+				region: c.region,
+				slug: c.slug,
+				userId: user._id,
+				guildId: guild._id,
+				...spot,
+				at: i % 2 === 0 ? now - 60_000 : now - (i + 1) * 3 * 3600_000,
+			});
+		}
+		return `placed ${Math.min(members.length, spots.length)} of ${members.length} members`;
+	},
+});

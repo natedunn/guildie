@@ -140,6 +140,26 @@ test("an accepted upload downloads guild data again at once; a refused one doesn
 	);
 });
 
+test("the app's note that it can't find the live square goes into GuildieData.lua", async () => {
+	const { wow, addon } = fakeWow();
+	const { api, calls } = fakeApi(({ path }) =>
+		path === "/api/helper/snapshot"
+			? { status: 200, body: { accepted: [] } }
+			: { status: 200, body: { generatedAt: 1, guilds: ["Dawn"], reagents: {} } },
+	);
+	const engine = new SyncEngine(api, wow, { log: () => {}, onUnauthorized: () => assert.fail("not expected") });
+	const lua = () => readFileSync(join(addon, "GuildieData.lua"), "utf8");
+	engine.setLiveSquareMissing(true);
+	await engine.tick();
+	assert.ok(lua().includes('["app"]={["liveSquare"]="missing"}'), "noted before the first download");
+	const downloads = calls.length;
+	engine.setLiveSquareMissing(false);
+	assert.equal(calls.length, downloads, "rewritten without downloading again");
+	assert.ok(!lua().includes("liveSquare") && lua().includes('["guilds"]={"Dawn"}'), "found: cleared, guild data kept");
+	engine.setLiveSquareMissing(true);
+	assert.ok(lua().includes("liveSquare"), "written right away");
+});
+
 test("a 401 disconnects", async () => {
 	const { wow } = fakeWow();
 	const { api } = fakeApi(() => ({ status: 401, body: { error: "Unknown or revoked token" } }));

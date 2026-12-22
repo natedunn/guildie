@@ -47,6 +47,9 @@ export class SyncEngine {
 	private pixelSnapshot: string | undefined;
 	private pixelUploaded: string | undefined;
 	private pixelAttemptAt = 0;
+	/** The last guild data downloaded, to write again when the app's own note changes. */
+	private guildData: GuildData | undefined;
+	private liveSquareMissing = false;
 
 	private readonly outboxRoot?: string;
 	constructor(api: Api, wow: string | undefined, events: SyncEvents, outboxRoot?: string) {
@@ -118,6 +121,7 @@ export class SyncEngine {
 		this.warnedUnmatched.clear();
 		this.lastUpload = undefined;
 		this.guildDataAt = undefined;
+		this.guildData = undefined;
 		this.lastGuildDataTry = 0;
 	}
 
@@ -196,6 +200,23 @@ export class SyncEngine {
 		return !requireAccepted || (!!body.accepted?.length && !body.unmatched?.length && !body.rejected?.length);
 	}
 
+	/**
+	 * Live sync can't find the addon's square: the addon says so in chat at the
+	 * next login or /reload (UI.lua announceLiveSync). Writes GuildieData.lua
+	 * again right away with the guild data already downloaded.
+	 */
+	setLiveSquareMissing(missing: boolean) {
+		if (missing === this.liveSquareMissing) return;
+		this.liveSquareMissing = missing;
+		if (!this.guildData) return;
+		const folders = findAddonFolders(this.wowSetting);
+		if (folders.length) writeGuildData(folders, this.withAppNote(this.guildData), this.events.log);
+	}
+
+	private withAppNote(data: GuildData): GuildData {
+		return this.liveSquareMissing ? { ...data, app: { liveSquare: "missing" } } : data;
+	}
+
 	/** Download the guild data into GuildieData.lua in each installed copy of the addon. */
 	async refreshGuildData() {
 		this.lastGuildDataTry = Date.now();
@@ -213,7 +234,8 @@ export class SyncEngine {
 			await this.events.onUnauthorized();
 			return;
 		}
-		writeGuildData(folders, data, this.events.log);
+		this.guildData = data;
+		writeGuildData(folders, this.withAppNote(data), this.events.log);
 		this.guildDataAt = Date.now();
 		this.events.onGuildData?.(this.guildDataAt, data);
 	}

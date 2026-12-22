@@ -109,8 +109,16 @@ panel:RegisterEvent("ADDON_LOADED")
 panel:RegisterEvent("PLAYER_LOGIN")
 pcall(panel.RegisterEvent, panel, "UI_SCALE_CHANGED")
 pcall(panel.RegisterEvent, panel, "DISPLAY_SIZE_CHANGED")
+-- Live sync is on unless the player chose otherwise: `enabled` is nil until
+-- they pick (Settings' "When you reload or log out" and /guildiepixels off
+-- save false). `turnedOn` asks UI.lua to say so in chat once.
+local function defaultOn()
+    local config = options()
+    if config.enabled == nil then config.enabled, config.turnedOn = true, true end
+end
 panel:SetScript("OnEvent", function(_, event, name)
     if name == ADDON then
+        defaultOn()
         restorePosition()
         if applyOptions then applyOptions() end
     end
