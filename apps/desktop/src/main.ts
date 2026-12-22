@@ -462,7 +462,6 @@ app.whenReady().then(async () => {
 	ipcMain.handle(
 		"guildie:addon-uninstall",
 		pageOnly((options: unknown) => {
-			connection.setLivePixels(false);
 			const savedData = !!(
 				options &&
 				typeof options === "object" &&

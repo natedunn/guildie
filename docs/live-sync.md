@@ -3,8 +3,9 @@
 The main Guildie addon exports complete character snapshots through a small amber
 square. The desktop app (Windows, macOS and Linux) captures and uploads those
 snapshots through the existing authenticated endpoint. Normal SavedVariables sync
-remains active. Both sides have to be on: the addon's setting (off at first) and
-the app's switch (on at first). The one live value the app sends on is the
+remains active. The addon's setting is the only switch: on unless the player
+chose **When you reload or log out** (a saved `false`; never choosing leaves it
+unset, which the addon turns on and says so once in chat). The app has no switch. The one live value the app sends on is the
 player's position, for the guild map (see "The guild map" below); health and the
 rest stay on the computer.
 
@@ -12,8 +13,8 @@ rest stay on the computer.
 
 In WoW, open the Guildie window (minimap button or `/guildie`) → **Settings**:
 
-- Sync: choose **Live, as you play** (off initially, remembered across logins)
-  or **When you reload or log out**.
+- Sync: **Live, as you play** (on unless the player chose otherwise,
+  remembered across logins) or **When you reload or log out**.
 - Choose the default amber palette or grayscale for troubleshooting.
 - Choose small or larger cells. The addon snaps to physical pixels when the
   client exposes screen dimensions; the intended sizes are 32×32 and 64×64.
@@ -24,10 +25,20 @@ In WoW, open the Guildie window (minimap button or `/guildie`) → **Settings**:
   Mode). Export pauses while Edit Mode is open. Position is shared across
   layouts and saved on drag stop.
 
-App capture defaults on unless previously disabled. Manage **Live sync without reloading** in Settings → Experimental; there is no tray toggle. The in-game export still defaults off. After enabling or disabling it, `/reload` saves the choice; the app reads the newest Forever account save and only starts capture when that setting is enabled. Missing or unreadable saves leave capture stopped. With multiple WoW accounts, the most recently saved account determines this preference.
+App capture is always on in builds that have it (the app no longer has a switch of its own; Settings → Experimental shows the status only). After the addon turns export on or off, `/reload` or logout saves the choice; the app reads the newest Forever account save and only starts capture when that setting is enabled. Missing or unreadable saves leave capture stopped. With multiple WoW accounts, the most recently saved account determines this preference.
 Signing out stops the helper, and signing in resumes it if the setting is enabled.
-Turning the app setting off or quitting stops capture. Turning export off in WoW
-hides the square immediately; `/reload` then tells the app to stop capture too. The app setting can stop capture immediately.
+Quitting the app or uninstalling the addon from it stops capture. Turning export off in WoW
+hides the square immediately; `/reload` then tells the app to stop capture too.
+
+If the app searches for the square for 5 minutes in all while WoW is in front
+(per game session, so character select and loading screens don't count), the
+square counts as missing until it's found (or the addon's setting is off). The
+app writes `app = { liveSquare = "missing" }` into `GuildieData.lua`, and the
+addon says so in chat once per login or `/reload` while export is on (it can't
+hear from the app in between, so it doesn't repeat). When the game closes, the
+app shows a notification (one over the game wouldn't be seen), reports
+`missing` as its live state (the guild map's hint) and shows it in Settings →
+Experimental.
 
 The bundled helper monitors the original desktop process handle (Windows) or its
 parent process (macOS, Linux: an orphan is reparented, so a reused PID never matches)
@@ -141,9 +152,9 @@ signed code); `GUILDIE_CAPTURE_ARCH=universal2` builds a universal helper, which
 needs a universal2 Python. The tests need no dependencies and run on any OS.
 The old `--live-pixels-config` flag remains for manual diagnostic captures only.
 
-The additive `setLivePixels(boolean)` desktop bridge method requires the same
-main-frame/site-origin checks as other addon actions. Older apps simply omit it.
-The website shows the new controls only when the method exists. Use a site build with these controls when testing the updated desktop app.
+The `setLivePixels(boolean)` desktop bridge method is retired: it still
+validates a boolean behind the usual main-frame/site-origin checks, and does
+nothing. The site no longer calls it.
 
 ## macOS and Linux acceptance (not yet run)
 
@@ -164,7 +175,7 @@ Run the Windows checklist below on each, plus:
 1. Disable the separate legacy `GuildieLivePixels` addon. Install the updated main
    Guildie addon (use Reinstall in the development app; the release version bump is
    still a maintainer step). Fully restart WoW because new Lua files were added.
-2. Confirm the Guildie page appears in WoW's addon settings and defaults to disabled.
+2. Confirm the Guildie page appears in WoW's addon settings and defaults to Live, as you play (a fresh SavedVariables), saying so once in chat.
    Toggle export, then `/reload` to start or stop app capture; change palette and size there without slash commands. Restart/reload
    and verify preferences persist. Move/reset with the corner buttons and in the game's Edit Mode, including near edges; no Guildie taint warnings.
 3. Launch the packaged app without Python installed or any pixel config/launch flag.

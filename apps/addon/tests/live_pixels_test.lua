@@ -11,7 +11,7 @@ Settings = {
 wow.fire("ADDON_LOADED", "Guildie")
 wow.fire("ADDON_LOADED", "Other")
 assert(registered == 1, "settings register once")
-assert(ns.livePixels.get().enabled ~= true, "disabled by default")
+assert(ns.livePixels.get().enabled == true, "on for a player who never chose")
 ns.openSettings()
 local control = GuildieWindow.preferences.syncEnabled
 assert(control, "in-game enable checkbox exists")

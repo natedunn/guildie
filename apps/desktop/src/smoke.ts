@@ -120,11 +120,12 @@ export async function runSmokeTest(
 		const bad = await rejects('window.guildieDesktop.setToken("not-a-token")');
 		const badCapture = await rejects('window.guildieDesktop.setLivePixels("yes")');
 		check("capture rejects non-boolean input", badCapture.startsWith("rejected"));
+		// Retired: the addon's setting is live sync's only switch.
+		const capture = () =>
+			page<{ livePixelsEnabled?: boolean }>("window.guildieDesktop.getStatus()").then((s) => s.livePixelsEnabled);
+		const captureBefore = await capture();
 		await page("window.guildieDesktop.setLivePixels(false)");
-		check(
-			"capture can be disabled",
-			!(await page<{ livePixelsEnabled?: boolean }>("window.guildieDesktop.getStatus()")).livePixelsEnabled,
-		);
+		check("the old capture switch changes nothing", (await capture()) === captureBefore);
 		const badOption = await rejects('window.guildieDesktop.setNotifyOption("everything", true)');
 		check("notification options reject unknown ones", badOption.startsWith("rejected"), badOption);
 		const badSwitch = await rejects('window.guildieDesktop.setNotifyOption("itemsMailed", "yes")');

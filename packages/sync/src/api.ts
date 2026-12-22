@@ -14,6 +14,8 @@ export type GuildData = {
 	characters?: Record<string, unknown>;
 	/** Recipe items and guild crafters, for "who can learn this" (addon 0.14.0). */
 	recipes?: { items?: Record<string, unknown>; crafters?: unknown[] };
+	/** What the app itself tells the addon, not from the site (SyncEngine.setLiveSquareMissing). */
+	app?: { liveSquare?: "missing" };
 };
 /**
  * Where the player is, for the guild map: from the addon's live record

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { locate, POSITION_MAPS } from "./shared/worldMap.ts";
+import { locate, MAP_NAMES, POSITION_MAPS } from "./shared/worldMap.ts";
 
 test("positions land on their tab's image", () => {
 	// The middle of Kalimdor's map is left of Azeroth's middle.
@@ -16,4 +16,5 @@ test("positions land on their tab's image", () => {
 	assert.equal(locate(1414, 0.1, 0.5), null);
 	assert.equal(locate(1429, 0.5, 0.5), null);
 	assert.deepEqual([...POSITION_MAPS].sort(), [1414, 1415, 2521]);
+	assert.deepEqual(Object.keys(MAP_NAMES).map(Number).sort(), [...POSITION_MAPS].sort(), "every map has a name");
 });

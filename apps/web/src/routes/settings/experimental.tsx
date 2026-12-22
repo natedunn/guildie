@@ -57,59 +57,43 @@ function ExperimentalSettings() {
 	);
 }
 
+/** Live sync's status. Its only switch is in the addon (Options → AddOns → Guildie → Sync). */
 function LiveSyncSection() {
 	const status = useDesktopStatus();
-	const app = desktop();
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	if (!app?.setLivePixels) return null;
+	if (!status || status.livePixelsEnabled === undefined) return null;
 
-	const statusText = !status?.livePixelsAvailable
+	const statusText = !status.livePixelsAvailable
 		? "Requires a build of the app with live capture installed. Normal sync works."
 		: !status.livePixelsEnabled
-			? "Capture off. Normal sync on /reload and logout still works."
+			? "Off in this version of the app. Update the Guildie app to turn it back on."
 			: !status.connected
 				? "Sign in to start capture."
-				: {
-						waiting: "Starting capture…",
-						"waiting-game": "Waiting for WoW to be in the foreground.",
-						searching: "Looking for the sync square. Enable it in WoW's addon settings.",
-						calibrating: "Checking the square's alignment…",
-						receiving: "Receiving data. Snapshots upload automatically.",
-						stale: "No recent data. Keep the square visible.",
-						stopped: "Capture stopped. Enable experimental sync in WoW and /reload to start.",
-						failed: "Capture failed. Turn it off and on to retry.",
-						permission:
-							"Allow Guildie in System Settings → Privacy & Security → Screen Recording, then reopen it. After an app update you may need to turn it off and on there.",
-						unsupported:
-							"This desktop doesn't let apps capture WoW's window (Wayland). Run WoW under X11 or XWayland for live sync. Normal sync works.",
-					}[status.livePixels ?? "waiting"];
+				: status.liveSquareMissing && status.livePixels !== "receiving" && status.livePixels !== "calibrating"
+					? "Couldn't see the sync square last time you played. Check that nothing covers it (an overlay like Discord's or NVIDIA's), or move it: in WoW, press Escape, choose Edit Mode and drag the Guildie square."
+					: {
+							waiting: "Starting capture…",
+							"waiting-game": "Waiting for WoW to be in the foreground.",
+							searching:
+								"Looking for the sync square. If this lasts, move it somewhere clear: in WoW, press Escape, choose Edit Mode and drag the Guildie square.",
+							calibrating: "Checking the square's alignment…",
+							receiving: "Receiving data. Snapshots upload automatically.",
+							stale: "No recent data. Keep the square visible.",
+							stopped: "Off in the addon. In WoW, choose Live, as you play in Guildie's settings, then /reload.",
+							failed: "Capture failed. Quit the app from the tray and open it again.",
+							permission:
+								"Allow Guildie in System Settings → Privacy & Security → Screen Recording, then reopen it. After an app update you may need to turn it off and on there.",
+							unsupported:
+								"This desktop doesn't let apps capture WoW's window (Wayland). Run WoW under X11 or XWayland for live sync. Normal sync works.",
+						}[status.livePixels ?? "waiting"];
 
 	return (
 		<SettingsSection
 			id="live-sync"
 			title="Live sync without reloading"
 			badge="Experimental"
-			description="Reads the Guildie sync square while WoW is in the foreground. Images stay in memory; your guild sees where you are on its map (Settings → Privacy hides it)."
+			description="Reads the Guildie sync square while WoW is in the foreground. Images stay in memory; your guild sees where you are on its map (Settings → Privacy hides it). Turn it on or off in WoW: Options → AddOns → Guildie."
 		>
 			<SettingsGroup>
-				<SettingsSwitchRow
-					title="Capture the Guildie sync square"
-					description="Enable export in WoW (Options → AddOns → Guildie), move it in Edit Mode, then /reload once."
-					checked={status?.livePixelsEnabled ?? false}
-					disabled={busy || !status?.livePixelsAvailable}
-					onCheckedChange={async (on) => {
-						setBusy(true);
-						setError(null);
-						try {
-							await app.setLivePixels?.(on);
-						} catch {
-							setError("Couldn't change live sync. Try again.");
-						} finally {
-							setBusy(false);
-						}
-					}}
-				/>
 				<div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
 					<span className="text-muted-foreground">Status</span>
 					<span role="status" className="text-right text-foreground/90">
@@ -117,11 +101,6 @@ function LiveSyncSection() {
 					</span>
 				</div>
 			</SettingsGroup>
-			{error && (
-				<p className="mt-2 text-xs text-destructive" role="alert">
-					{error}
-				</p>
-			)}
 		</SettingsSection>
 	);
 }

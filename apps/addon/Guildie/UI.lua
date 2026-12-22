@@ -635,9 +635,35 @@ function ns.announceNotifications()
     end
     GuildieDB.notified = offered
 end
+
+-- Live sync in chat: once when it was turned on for the player (LivePixels.lua
+-- defaultOn), and once per login or /reload while the app says it couldn't
+-- find the square (GuildieData.app.liveSquare, written by the app itself; the
+-- addon can't hear from the app between loads, so it doesn't repeat).
+local squareTold = false
+function ns.announceLiveSync()
+    local config = ns.livePixels.get()
+    if config.turnedOn then
+        config.turnedOn = nil
+        print(GOLD .. "Guildie|r: live sync is on. The small square in a corner of your screen lets the Guildie app"
+            .. " keep your guild up to date and show you on its map. To turn it off: Options > AddOns > Guildie >"
+            .. " When you reload or log out.")
+    end
+    local app = GuildieData and type(GuildieData.app) == "table" and GuildieData.app
+    if config.enabled == true and app and app.liveSquare == "missing" and not squareTold then
+        squareTold = true
+        print(GOLD .. "Guildie|r: last time you played, the Guildie app couldn't see the live sync square, so you"
+            .. " weren't on your guild's map. Check that nothing covers it (an overlay like Discord's or NVIDIA's),"
+            .. " or move it: press Escape, choose Edit Mode and drag the Guildie square.")
+    end
+end
 local announcer = CreateFrame("Frame")
 announcer:RegisterEvent("PLAYER_ENTERING_WORLD")
 announcer:SetScript("OnEvent", function()
+    local function announce()
+        ns.announceNotifications()
+        ns.announceLiveSync()
+    end
     -- After the login chat spam settles.
-    if C_Timer then C_Timer.After(3, ns.announceNotifications) else ns.announceNotifications() end
+    if C_Timer then C_Timer.After(3, announce) else announce() end
 end)
