@@ -15,6 +15,8 @@ CI checks for it. A release turns `## Unreleased` into that version's section.
 
 ## Unreleased
 
+## 0.4.9
+
 ### Improvements
 
 - **Addon, App:** Live sync is now on for everyone who hadn't picked a sync setting, so you show up on your guild's map while you play. If you chose "When you reload or log out", that's kept. The addon's settings are the only place to turn it on or off; the app's switch is gone.

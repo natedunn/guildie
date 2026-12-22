@@ -1,6 +1,6 @@
 {
 	"name": "@guildie/desktop",
-	"version": "0.4.8",
+	"version": "0.4.9",
 	"private": true,
 	"description": "The Guildie desktop app (Windows, macOS, Linux): the site in its own window, plus the addon uploader.",
 	"author": "Guildie",
